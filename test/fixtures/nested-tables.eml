@@ -1,0 +1,34 @@
+From: Alice Example <alice@example.org>
+To: Bob Example <bob@example.org>
+Subject: Nested tables
+Date: Tue, 01 Dec 2026 10:00:00 +0000
+Message-ID: <nested-tables@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Two columns
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!doctype html>
+<html xmlns:v=3D"urn:schemas-microsoft-com:vml"><head><style>.col{width:50%=
+}</style></head>
+<body bgcolor=3D"#f4f4f4">
+<!--[if mso]><table width=3D"600"><tr><td><![endif]-->
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0"><tr>=
+<td align=3D"center">
+<table width=3D"600" cellpadding=3D"0" cellspacing=3D"0" border=3D"0"><tr>
+<td class=3D"col" valign=3D"top"><table width=3D"100%"><tr><td>Left column<=
+/td></tr></table></td>
+<td class=3D"col" valign=3D"top"><table width=3D"100%"><tr><td>Right column=
+ for {{name}}</td></tr></table></td>
+</tr></table>
+</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</body></html>
+--ALT--

@@ -1,0 +1,31 @@
+From: Alice Example <alice@example.org>
+To: Bob Example <bob@example.org>
+Subject: Hostile content
+Date: Tue, 01 Dec 2026 10:00:00 +0000
+Message-ID: <hostile@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hostile content
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><style>body{background:url(https://example.com/track.png)}</sty=
+le><script>parent.postMessage("script-ran","*");document.title=3D"script-ra=
+n"</script></head>
+<body><table width=3D"600"><tr><td>Visible text</td></tr></table>
+<img src=3D"x" onerror=3D"parent.postMessage('onerror-ran','*')">
+<svg onload=3D"parent.postMessage('onload-ran','*')"></svg>
+<form action=3D"https://example.com/collect" method=3D"post"><input name=3D=
+"q" value=3D"1"><button>Submit</button></form>
+<iframe src=3D"https://example.com/frame"></iframe>
+<a href=3D"javascript:parent.postMessage('link-ran','*')">Link</a>
+<meta http-equiv=3D"refresh" content=3D"1;url=3Dhttps://example.com/redirec=
+t">
+</body></html>
+--ALT--

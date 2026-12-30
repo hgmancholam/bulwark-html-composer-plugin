@@ -39,7 +39,7 @@ P1 requirements, except that nothing uses Jodit or DOMPurify. Each step ends wit
 | 1.7 Send me a test | The same path, to the user's own address, with `[TEST]` | It reaches only the user, and the draft is identical |
 | 1.8 Release | End-to-end tests for the nine criteria, code review (condition of D-1), installation guide | All nine pass, and the ZIP is ready for the server |
 
-Order: 1.1 to 1.3 come first. 1.4 and 1.6 only depend on 1.3. 1.5 needs 1.4, and 1.7 needs 1.6.
+Steps 1.1 to 1.3 are done. 1.4 and 1.6 only depend on 1.3. 1.5 needs 1.4, and 1.7 needs 1.6.
 
 It ends when the nine [acceptance criteria](01-requirements.md#7-acceptance-criteria-for-the-first-release) are met. Before installing on the real server: back up, enable it for one user and send a test to yourself.
 

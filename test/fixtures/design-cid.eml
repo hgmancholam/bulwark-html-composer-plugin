@@ -1,0 +1,50 @@
+From: Alice Example <alice@example.org>
+To: Bob Example <bob@example.org>
+Subject: Autumn offer
+Date: Tue, 01 Dec 2026 10:00:00 +0000
+Message-ID: <design-cid@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="REL"
+
+--REL
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Autumn offer
+
+Hello Bob, this is a fictitious offer.
+https://example.com/offer
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!doctype html>
+<html><head><meta charset=3D"utf-8"><style>@media (max-width:480px){.wrap{w=
+idth:100%!important}}</style></head>
+<body style=3D"margin:0;background-color:#eef2f7">
+<table role=3D"presentation" class=3D"wrap" width=3D"600" align=3D"center" =
+cellpadding=3D"0" cellspacing=3D"0" style=3D"background-color:#ffffff;font-=
+family:Arial,sans-serif">
+<tr><td style=3D"padding:24px"><img src=3D"cid:logo@example.org" width=3D"1=
+20" height=3D"40" alt=3D"Example Company"></td></tr>
+<tr><td style=3D"padding:0 24px"><h1 style=3D"font-size:22px;color:#123">Au=
+tumn offer</h1><p>Hello Bob, this is a fictitious offer.</p></td></tr>
+<tr><td style=3D"padding:24px"><a href=3D"https://example.com/offer" style=
+=3D"display:inline-block;background-color:#0066cc;color:#ffffff;padding:12p=
+x 20px;text-decoration:none">See the offer</a></td></tr>
+</table>
+</body></html>
+--ALT--
+--REL
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.org>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAIAAAC6iKlyAAAAUElEQVR42u3QMQ0AAAgDsKlFLaLm
+gnA0qYIms1xQIFo0okWLViBaNKJFi7YgWjSiRYtGtGhEixaNaNGIFi0a0aIRLVo0okUjWrRoRItG
+9D8FwAtqy3oGBuEAAAAASUVORK5CYII=
+--REL--

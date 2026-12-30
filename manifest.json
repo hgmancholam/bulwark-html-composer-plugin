@@ -1,0 +1,22 @@
+{
+  "id": "html-composer",
+  "name": "HTML Composer",
+  "version": "0.1.0",
+  "author": "Giovanny Manchola",
+  "description": "Preview designed HTML emails and send them exactly as they were saved.",
+  "type": "ui-extension",
+  "tier": "privileged",
+  "entrypoint": "index.js",
+  "minAppVersion": "1.26.3",
+  "permissions": [
+    "email:read",
+    "email:blob-read",
+    "email:send",
+    "email:write",
+    "email:raw-send",
+    "crypto:full",
+    "identity:read",
+    "ui:message-list",
+    "ui:app-page"
+  ]
+}

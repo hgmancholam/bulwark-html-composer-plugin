@@ -2,7 +2,7 @@
 
 Plugin for [Bulwark Webmail](https://github.com/bulwarkmail/webmail) to create, preview and send designed HTML emails without the webmail editor altering them.
 
-**Status:** specification. There is no code yet.
+**Status:** in development. It installs, but does nothing visible yet.
 
 ## The problem
 

@@ -1,0 +1,22 @@
+From: Alice Example <alice@example.org>
+To: =?UTF-8?B?TXXDsW96LCBCZWdvw7Fh?= <bob@example.org>
+Subject: =?UTF-8?B?RGlzZcOxbyBkZSBvdG/DsW8g?=
+ =?UTF-8?B?8J+NgiBtYcOxYW5h?=
+Date: Tue, 01 Dec 2026 10:00:00 +0000
+Message-ID: <utf8@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+=C2=A1Hola, Bego=C3=B1a! =F0=9F=8D=82 A=C3=B1o nuevo, dise=C3=B1o nuevo.
+--ALT
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<table width=3D"600" style=3D"background-color:#fff8e1"><tr><td>=C2=A1Hola,=
+ Bego=C3=B1a! =F0=9F=8D=82 <b>A=C3=B1o nuevo</b>, dise=C3=B1o nuevo.</td></=
+tr></table>
+--ALT--
