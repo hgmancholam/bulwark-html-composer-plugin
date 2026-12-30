@@ -104,6 +104,7 @@ Las pruebas usan solo cuentas locales y direcciones `example.com`. Nunca envían
 
 | # | Decisión | Fecha |
 |---|---|---|
+| D-9 | Solo componentes de código abierto, que se puedan personalizar | 30-dic-2026 |
 | D-7 | Sin plantillas: basta con poder armar un correo HTML | 30-dic-2026 |
 | D-6 | El editor tiene dos modos, Visual (WYSIWYG) y HTML, sobre el mismo correo | 30-dic-2026 |
 | D-1 | Se acepta el nivel privilegiado para enviar el original sin cambios, con dos condiciones: que la fase 0 confirme que el correo sale idéntico y que se revise el código antes de instalarlo | 30-dic-2026 |

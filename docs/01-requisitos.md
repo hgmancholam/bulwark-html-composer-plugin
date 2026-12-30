@@ -146,6 +146,7 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 | RNF-07 | **Accesibilidad:** uso completo con teclado, foco visible y textos para lectores de pantalla |
 | RNF-08 | **Apariencia:** usa los controles de Bulwark y respeta sus temas claro y oscuro. El correo se muestra siempre con sus propios colores |
 | RNF-09 | **Compatibilidad:** Bulwark 1.26.3 o posterior, en las versiones actuales de Chrome, Firefox y Safari |
+| RNF-10 | **Licencias:** todos los componentes, incluidas sus dependencias, son de código abierto, con licencia aprobada por la OSI que permita uso comercial y modificación. No se usan componentes de pago, versiones de prueba ni servicios de terceros. La compilación falla si entra una licencia no permitida |
 
 ## 7. Criterios de aceptación de la primera entrega
 

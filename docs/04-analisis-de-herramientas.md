@@ -56,6 +56,23 @@ Esta tabla sale de su documentación y sus paquetes; no se ejecutaron.
 
 Jodit y CodeMirror suman unos 540 KB comprimidos. El límite del ZIP de un plugin es 5 MB.
 
+## Licencias
+
+Requisito: código abierto en todos los componentes (RNF-10). Se revisó la licencia declarada por los 40 paquetes que se instalan con los propuestos:
+
+| Licencia | Paquetes |
+|---|---|
+| MIT | 32 |
+| BSD-2-Clause | 5 |
+| BSD-3-Clause | 1 |
+| MIT-0 | 1 |
+| Apache-2.0 o MPL-2.0, a elección (DOMPurify) | 1 |
+
+- Todas permiten uso comercial y modificación. Hay que conservar los avisos de copyright en el plugin.
+- El código fuente de Jodit está publicado completo en TypeScript, así que se puede adaptar. Existe una edición comercial, Jodit PRO, que no se usa.
+- Para personalizar, primero se usan sus opciones y extensiones. Modificar su código obliga a mantener una copia propia.
+- TinyMCE se descarta también por licencia: GPL o comercial.
+
 ## Por validar en la fase 0
 
 - Jodit dentro de Bulwark, con su CSP real.
