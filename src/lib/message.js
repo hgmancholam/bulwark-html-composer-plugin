@@ -1,8 +1,19 @@
 import PostalMime, { addressParser } from 'postal-mime';
 
+/** postal-mime leaves out the encoding of text attachments, and without it they can be misread. */
+class Parser extends PostalMime {
+  collectAttachment(node, ...rest) {
+    super.collectAttachment(node, ...rest);
+    const file = this.attachments.at(-1);
+    const { charset } = node.contentType.parsed.params;
+    // It turns invitations into UTF-8.
+    if (charset) file.charset = /^(?:text\/calendar|application\/ics)$/.test(file.mimeType) ? 'utf-8' : charset;
+  }
+}
+
 /** The parts of a message, from its original bytes. */
 export function parseMessage(raw) {
-  return PostalMime.parse(raw);
+  return new Parser().parse(raw);
 }
 
 const ADDRESS = /^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/;

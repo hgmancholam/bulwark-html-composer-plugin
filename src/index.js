@@ -1,6 +1,7 @@
 import api from '@plugin-host';
 import { createElement as h } from 'react';
 import { createOpener, EDITOR, pages } from './open.js';
+import { finishTrash, TRASH_KEY } from './send.js';
 import { EditorPage } from './ui/editor.js';
 import { PreviewDialog, PreviewPage } from './ui/preview.js';
 
@@ -23,4 +24,10 @@ export async function activate() {
   };
   api.i18n.onLocaleChange(show);
   await show();
+  // Another tab may be in the mail, with its folders.
+  api.storage.onChange({ prefix: TRASH_KEY }, ({ removed }) => {
+    if (!removed) finishTrash(api);
+  });
+  // The folders may have loaded before the plugin did.
+  finishTrash(api);
 }

@@ -1,5 +1,6 @@
 import { hasDesign } from './lib/detect.js';
 import { parseMessage } from './lib/message.js';
+import { finishTrash } from './send.js';
 
 export const PAGE = 'preview';
 export const EDITOR = 'editor';
@@ -125,6 +126,11 @@ export function createOpener(api) {
   }
 
   return {
+    /** Not awaited: Bulwark waits for this hook before it keeps the folders. */
+    onMailboxesRefresh() {
+      finishTrash(api);
+    },
+
     /** Notes a designed draft; this hook cannot stop the editor. */
     async onBeforeEditDraft(email) {
       opened = null;

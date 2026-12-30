@@ -41,7 +41,8 @@ export async function openDraft(api, { emailId, accountId }, toCharacters = deco
     text,
     textFor: html,
     ownText: Boolean(text) && text !== toText(html, toCharacters),
-    files: message.attachments.map((file) => ({ filename: file.filename ?? '', mimeType: file.mimeType, method: file.method, contentId: file.contentId, content: file.content, embedded: isUsed(html, file) })),
+    // An AMP version would still show the old design. Without it, mail programs show the HTML.
+    files: message.attachments.filter(({ mimeType, disposition }) => mimeType !== 'text/x-amp-html' || disposition === 'attachment').map((file) => ({ filename: file.filename ?? '', mimeType: file.mimeType, method: file.method, charset: file.charset, contentId: file.contentId, content: file.content, embedded: isUsed(html, file) })),
     ...readOptions(message),
     // Tags, the star and the like.
     keywords: email?.keywords ?? [],

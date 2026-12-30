@@ -251,6 +251,24 @@ test('recipients become chips', async ({ page }) => {
   expect(head(saved)).toContain('To: "Doe, Bob" <bob@example.org>,\r\n alice@example.org');
 });
 
+test('what is typed right after undo stays, where the change was', async ({ page }) => {
+  const frame = await newEmail(page);
+  await importHtml(frame, '<p>one &amp; two</p><p>last</p>');
+  const email = emailOf(frame);
+  await email.getByText('one & two').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' three');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.type('XYZ');
+  await expect(email.locator('p')).toHaveText(['one & twoXYZ', 'last']);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.keyboard.type('!');
+  await expect(email.locator('p')).toHaveText(['one & twoXYZ!', 'last']);
+  await view(frame, 'HTML');
+  await expectCode(frame, /^<p>one &amp; twoXYZ!<\/p><p>last<\/p>$/);
+});
+
 test('builds an email without code', async ({ page }) => {
   const { subject, alice } = await track();
   const frame = await newEmail(page);
@@ -381,6 +399,22 @@ test('schedules an email', async ({ page }) => {
   expect(Math.abs(new Date(sendAt) - at)).toBeLessThan(120_000);
 });
 
+test('discards right after a reload, with nothing else changing in the mailbox', async ({ page }) => {
+  const { subject, alice } = await newDraft();
+  await drafts(page);
+  await editFromPreview(page, subject);
+  const frame = frameOf(page);
+  await expect(frame.getByLabel('Subject')).toHaveValue(subject, { timeout: 15_000 });
+  await page.reload();
+  await expect(frame.getByLabel('Subject')).toHaveValue(subject, { timeout: 15_000 });
+  await button(frame, 'Discard draft').click();
+  await button(page.getByRole('dialog'), 'Discard').click();
+  await expect(frame.getByText('Draft discarded')).toBeVisible({ timeout: 15_000 });
+  // Bulwark may only have its folders once it is back in the mail.
+  await drafts(page);
+  await expect.poll(async () => (await alice.find('trash', subject)).length, { timeout: 20_000 }).toBe(1);
+});
+
 test('expands, moves to a new tab, and discards', async ({ page }) => {
   const { subject, alice } = await newDraft();
   await drafts(page);
@@ -400,8 +434,9 @@ test('expands, moves to a new tab, and discards', async ({ page }) => {
   await other.getByLabel('Subject').fill('changed');
   await button(other, 'Discard draft').click();
   await button(tab.getByRole('dialog'), 'Discard').click();
-  await expect(other.getByText('Draft discarded')).toBeVisible();
-  expect(await alice.find('drafts', subject)).toHaveLength(0);
+  await expect(other.getByText('Draft discarded')).toBeVisible({ timeout: 15_000 });
+  // The new tab may have no folders; the one in the mail then moves the draft.
+  await expect.poll(async () => (await alice.find('drafts', subject)).length, { timeout: 20_000 }).toBe(0);
   expect(await alice.find('trash', subject)).toHaveLength(1);
   await tab.waitForTimeout(1000);
   await tab.reload();

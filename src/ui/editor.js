@@ -61,43 +61,68 @@ function Preview({ html, files }) {
   return h('iframe', { title: t('edit.preview'), sandbox: '', srcDoc, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } });
 }
 
+/** Where the part that differs ends in `after`. */
+function endOfChange(before, after) {
+  let same = 0;
+  const most = Math.min(before.length, after.length);
+  while (same < most && before[before.length - 1 - same] === after[after.length - 1 - same]) same++;
+  return after.length - same;
+}
+
 /** The email where its texts can be typed in. No script can run in this frame. */
 function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo, drag, onBlock, onDrag }) {
   const [box, setBox] = useState(null);
   const shown = useRef(html);
   const frame = useRef(null);
-  const scroll = useRef(0);
-  const [round, setRound] = useState(0);
+  const own = useRef(null);
   const latest = useRef({});
-  latest.current = { onChange, onUndo };
-  useEffect(() => {
-    // Changed from outside, by undo or by an import: show it again.
-    if (shown.current === html) return;
-    shown.current = html;
-    scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
+  latest.current = { files, onChange, onUndo };
+  /** Shows the email in the frame's document, which keeps the focus and its policy. */
+  const show = (next) => {
+    const doc = frame.current.contentDocument;
+    own.current?.stop();
+    shown.current = next;
     onSelect(null);
     setBox(null);
-    setRound((n) => n + 1);
-  }, [html]);
-  const load = () => {
-    const doc = frame.current.contentDocument;
-    // Never without the policy that blocks scripts and outside content.
-    if (!doc?.querySelector('meta[http-equiv="Content-Security-Policy"]')) return;
-    visual.current = createVisual(doc, html, {
-      files,
+    own.current = visual.current = createVisual(doc, next, {
+      files: latest.current.files,
       onSelect,
       onBox: setBox,
-      onUndo: (redo) => latest.current.onUndo(redo),
-      onChange: (next) => {
-        shown.current = next;
-        latest.current.onChange(next);
+      // At once: a letter typed before the older version shows would bring the newer one back.
+      onUndo: (redo) => {
+        const before = shown.current;
+        const after = latest.current.onUndo(redo);
+        if (after === undefined) return;
+        const top = doc.defaultView.scrollY;
+        show(after);
+        doc.defaultView.scrollTo(0, top);
+        own.current.putCursor(endOfChange(before, after));
+      },
+      onChange: (changed) => {
+        shown.current = changed;
+        latest.current.onChange(changed);
       },
     });
-    doc.defaultView.scrollTo(0, scroll.current);
-    if (goTo.current >= 0) visual.current.selectAt(goTo.current);
+  };
+  const finish = (top) => {
+    frame.current.contentWindow.scrollTo(0, top);
+    if (goTo.current >= 0) own.current.selectAt(goTo.current);
     goTo.current = -1;
   };
-  return h('div', { style: { position: 'relative', width: '100%', height: '100%' } }, h('iframe', { key: round, ref: frame, title: t('edit.visual'), sandbox: 'allow-same-origin', srcDoc: VISUAL_FRAME, onLoad: load, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } }),
+  useEffect(() => {
+    // Changed from outside, by a block or by an import: show it again.
+    if (!own.current || shown.current === html) return;
+    const top = frame.current.contentWindow.scrollY;
+    show(html);
+    finish(top);
+  }, [html]);
+  const load = () => {
+    // Never without the policy that blocks scripts and outside content.
+    if (!frame.current.contentDocument?.querySelector('meta[http-equiv="Content-Security-Policy"]')) return;
+    show(html);
+    finish(0);
+  };
+  return h('div', { style: { position: 'relative', width: '100%', height: '100%' } }, h('iframe', { ref: frame, title: t('edit.visual'), sandbox: 'allow-same-origin', srcDoc: VISUAL_FRAME, onLoad: load, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } }),
     h(Overlay, { box, line: drag?.spot?.line, dragging: Boolean(drag), onBlock, onDrag }));
 }
 
@@ -365,10 +390,12 @@ function useDoc(first, me) {
   const step = (redo) => {
     const { past, future } = history.current;
     const [from, to] = redo ? [future, past] : [past, future];
-    if (from.length === 0) return;
+    if (from.length === 0) return undefined;
     to.push(now.current.html);
     history.current.at = 0;
-    change({ html: from.pop() });
+    const html = from.pop();
+    change({ html });
+    return html;
   };
   const markSaved = (before, draft) => {
     dropUnsaved(keyFor(before)).catch(() => {});

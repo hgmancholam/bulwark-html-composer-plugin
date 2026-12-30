@@ -81,7 +81,7 @@ function filePart(file, inline) {
   const ascii = /^[\x20-\x7e]{1,60}$/.test(name);
   return part([
     // Without its method an invitation is only a file.
-    `Content-Type: ${type}${/^[a-z]+$/i.test(file.method ?? '') ? `; method=${file.method}` : ''}`,
+    `Content-Type: ${type}${/^[a-z]+$/i.test(file.method ?? '') ? `; method=${file.method}` : ''}${/^[\w.:+-]+$/.test(file.charset ?? '') ? `; charset=${file.charset}` : ''}`,
     'Content-Transfer-Encoding: base64',
     `Content-Disposition: ${inline ? 'inline' : 'attachment'};${EOL} ${ascii ? `filename="${name}"` : `filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`}`,
     ...(cidOf(file) ? [`Content-ID: <${cidOf(file).replace(/[\s<>]/g, '')}>`] : []),

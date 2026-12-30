@@ -86,7 +86,7 @@ Tested: the image shows and no script runs.
 2. Once confirmed, read the original again and compare its bytes with those shown.
 3. Change only the headers: remove `Bcc`, update `Date` and assign `Message-ID` if missing. The body is not touched, byte for byte.
 4. Note the attempt in `api.storage`, then call `sendRaw`, which also saves the copy in Sent.
-5. Once sending is confirmed, move the draft to the trash with `api.email.move`.
+5. Once sending is confirmed, move the draft to the trash with `api.email.move`. Bulwark refuses to move until it has loaded its folders, which a page opened on its own (a new tab or a reload) never does. The draft is then noted in `api.storage` and moved once the user is back in the mail, or at once by another tab that is there. Discarding and saving over a draft work the same way.
 
 **Double sending:** the button works once at a time. The noted attempt (draft `id`, state and time, no content) outlives a closed tab: if the send was not certainly refused, the next one warns that the draft was or may have been sent. If the draft has no `Message-ID`, the plugin derives it from its bytes, so Bulwark can recognize a repeated send.
 
@@ -114,7 +114,7 @@ When saving changes, the new draft is created first and only then is the previou
 1. `scan` (`src/lib/source.js`) splits the source into tags, text and comments, and pairs each start tag with its end tag. It also finds the errors HTML mode shows.
 2. Visual mode (`src/lib/visual.js`) shows a copy where each element carries the index of its tag. An element can be edited only if the browser read it exactly as the source says. The rest is locked, and is edited in HTML mode.
 3. Each edit is written back over its own piece of the source: the text of a block, or one attribute of a tag. Text the user did not touch keeps its exact code, entities included.
-4. HTML mode is a CodeMirror editor (`src/ui/code.js`) over the same source; the errors come from `scan`. **Format code** (`src/lib/format.js`) indents only where a space cannot show, and does nothing when the code has errors. Undo keeps versions of the source, so it works across modes.
+4. HTML mode is a CodeMirror editor (`src/ui/code.js`) over the same source; the errors come from `scan`. **Format code** (`src/lib/format.js`) indents only where a space cannot show, and does nothing when the code has errors. Undo keeps versions of the source, so it works across modes. In Visual mode the older version is shown at once in the same document, with the cursor where the change was, so what is typed next is not lost.
 
 **Visual mode security.** The frame uses `sandbox="allow-same-origin"` without `allow-scripts`: the plugin can reach into it, but nothing in it can run, in any browser. Its policy also blocks scripts and every outside resource, and it is set before the email is put in. Scripts, frames, forms' submissions, `<base>`, `<meta http-equiv>` and `on…` attributes are removed from the copy as a second lock; the source keeps them. Clicks never follow links. Tested in Chromium, Firefox and WebKit with hostile emails.
 
@@ -131,7 +131,7 @@ When saving changes, the new draft is created first and only then is the previou
 - A button's copy for Outlook, inside a conditional comment, is not shown. The editor warns when a changed link also appears there.
 - Text directly beside a table in the same cell is locked.
 
-**Saving** (`src/edit.js`, `src/lib/build.js`). The message is written again: the new HTML and plain text, the same files, and the original's other headers, such as `List-Unsubscribe`. Signed or encrypted messages, and those with another email inside, cannot be edited. Sending saves first and then follows section 5 with the bytes the server kept.
+**Saving** (`src/edit.js`, `src/lib/build.js`). The message is written again: the new HTML and plain text, the same files, and the original's other headers, such as `List-Unsubscribe`. An AMP version is left out, because it would still show the old design. Signed or encrypted messages, and those with another email inside, cannot be edited. Sending saves first and then follows section 5 with the bytes the server kept.
 
 ## 8. Permissions
 

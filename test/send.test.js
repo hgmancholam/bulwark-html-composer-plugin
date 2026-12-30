@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { parseMessage } from '../src/lib/message.js';
-import { sendAsIs, sendTest } from '../src/send.js';
+import { finishTrash, moveToTrash, sendAsIs, sendTest } from '../src/send.js';
 
 const file = (name) => new Uint8Array(readFileSync(`test/fixtures/${name}.eml`)).buffer;
 const text = (bytes) => Buffer.from(bytes).toString('latin1');
@@ -96,7 +96,7 @@ test('does not send if it cannot note the attempt', async () => {
 });
 
 test('a draft that stays after sending is reported as sent and warned about later', async () => {
-  api.email.move.mockRejectedValue(new Error('no folder'));
+  api.email.move.mockResolvedValue();
   expect(await send()).toBe('sent');
   expect(api.ui.alert).toHaveBeenCalledWith({ title: 'send.sent', message: 'send.draftKept' });
   await send();
@@ -199,4 +199,38 @@ test('a scheduled send asks with its date and hands it to the server', async () 
   const [bytes, , options] = api.jmap.sendRaw.mock.calls[0];
   expect(options.delayedUntil).toBe('2030-01-02T10:00:00.000Z');
   expect(text(bytes)).toContain('Date: Wed, 02 Jan 2030 10:00:00 +0000');
+});
+
+test('a draft Bulwark refuses to move goes to the trash once it has its folders', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  let loaded = false;
+  let trash = [{ id: 'tr', role: 'trash' }];
+  const boxes = { d1: 'in', d2: 'in', d3: 'in' };
+  const kept = new Map();
+  const quiet = {
+    email: {
+      get: async (id) => ({ mailboxIds: [boxes[id]] }),
+      move: async ([id]) => { if (!loaded) throw new Error('no folder with id "tr"'); boxes[id] = 'tr'; },
+    },
+    mailboxes: { list: async () => trash },
+    storage: { get: async (key) => kept.get(key), set: async (key, value) => void kept.set(key, value), remove: async (key) => void kept.delete(key), keys: async () => [...kept.keys()] },
+    log: { warn: vi.fn() },
+  };
+  const run = async (done) => {
+    await vi.advanceTimersByTimeAsync(20_000);
+    return done;
+  };
+  expect(await run(moveToTrash(quiet, { emailId: 'd1' }))).toBe(true);
+  expect(await run(moveToTrash(quiet, { emailId: 'd2' }))).toBe(true);
+  await run(finishTrash(quiet));
+  expect([boxes.d1, kept.size]).toEqual(['in', 2]);
+  loaded = true;
+  boxes.d2 = 'sent';
+  await run(finishTrash(quiet));
+  expect(boxes).toEqual({ d1: 'tr', d2: 'sent', d3: 'in' });
+  expect(kept.size).toBe(0);
+  trash = [];
+  expect(await run(moveToTrash(quiet, { emailId: 'd3' }))).toBe(false);
+  expect(kept.size).toBe(0);
 });

@@ -98,7 +98,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onB
       } else {
         const type = child.nodeType === 3 ? 'text' : 'comment';
         same &&= own?.type === type;
-        if (same) originals.set(child, { source: slice(own), data: child.data });
+        if (same) originals.set(child, { source: slice(own), data: child.data, start: own.start });
       }
     });
     if (same) sound.add(el);
@@ -300,6 +300,25 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onB
     el.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Puts the cursor in the text at that place of the source, or in the nearest one before it. */
+  function putCursor(at) {
+    let found = null;
+    const walker = doc.createTreeWalker(doc.body, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const original = originals.get(node);
+      if (!original || !node.parentElement.isContentEditable) continue;
+      if (found && original.start > at) break;
+      found = node;
+    }
+    if (!found) return;
+    const { source: text, start } = originals.get(found);
+    // An entity is one character.
+    const before = text.slice(0, Math.max(0, at - start)).replace(/\r\n/g, '\n').replace(/&(?:#\w+|\w+);/g, 'x').length;
+    found.parentElement.closest('[contenteditable]').focus({ preventScroll: true });
+    doc.getSelection().collapse(found, Math.min(before, found.length));
+    select(found);
+  }
+
   function report() {
     showBox();
     if (!selected) return onSelect(null);
@@ -373,8 +392,11 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onB
     return !after.toString().trim();
   }
 
+  const listening = new AbortController();
+
   function listen() {
-    const on = (type, handler) => doc.addEventListener(type, handler);
+    const { signal } = listening;
+    const on = (type, handler) => doc.addEventListener(type, handler, { signal });
     on('click', (event) => {
       event.preventDefault();
       select(event.target);
@@ -385,7 +407,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onB
       if (!selected || !event.target.contains(selected.el)) select(event.target);
     });
     on('scroll', showBox);
-    doc.defaultView.addEventListener('resize', showBox);
+    doc.defaultView.addEventListener('resize', showBox, { signal });
     on('submit', (event) => event.preventDefault());
     on('drop', (event) => event.preventDefault());
     on('dragstart', (event) => event.preventDefault());
@@ -425,6 +447,9 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onB
     source,
     here,
     selectAt,
+    putCursor,
+    /** Stops listening, so that another version can be shown in the same document. */
+    stop: () => listening.abort(),
     aim,
     /** The code now, and where that spot is in it. With `moving`, also where the selected block is. */
     spotIn({ el }, moving) {

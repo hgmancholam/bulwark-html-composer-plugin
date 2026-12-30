@@ -46,9 +46,24 @@ test('a failed save touches nothing', async () => {
 
 test('says when the old version stays', async () => {
   const doc = await open();
-  api.email.move.mockRejectedValue(new Error('no'));
+  api.email.move.mockResolvedValue();
   expect(await save(doc)).toBeTruthy();
   expect(api.toast.warning).toHaveBeenCalledWith('edit.oldKept');
+});
+
+test('text attachments keep their encoding, and the AMP version goes', async () => {
+  const parts = [
+    ['text/plain; charset=utf-8', 'inline', 'Hi'],
+    ['text/x-amp-html; charset=utf-8', '', '<html amp4email></html>'],
+    ['text/html; charset=utf-8', '', '<p>Hi</p>'],
+    ['text/csv; charset=windows-1252', 'attachment; filename="a.csv"', 'a\xf1o'],
+    ['text/plain', 'attachment; filename="b.txt"', 'x'],
+  ].map(([type, disposition, body]) => `--b\r\nContent-Type: ${type}\r\n${disposition ? `Content-Disposition: ${disposition}\r\n` : ''}Content-Transfer-Encoding: 8bit\r\n\r\n${body}\r\n`);
+  raw = Uint8Array.from(Buffer.from(`From: alice@example.org\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n${parts.join('')}--b--\r\n`, 'latin1')).buffer;
+  await save(await open());
+  const { attachments } = await parseMessage(api.jmap.importRaw.mock.calls[0][0]);
+  expect(attachments.map(({ filename, mimeType, charset }) => [filename, mimeType, charset])).toEqual([['a.csv', 'text/csv', 'windows-1252'], ['b.txt', 'text/plain', undefined]]);
+  expect(Buffer.from(attachments[0].content).toString('latin1')).toBe('a\xf1o');
 });
 
 test('a wrong address or too large a message is not saved', async () => {

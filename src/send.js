@@ -41,30 +41,82 @@ async function copyTags(api, { emailId, accountId }, sent) {
   }
 }
 
-/** Resolves to whether the draft left its folder. */
-export async function moveToTrash(api, draft, accountId) {
-  if (await tryTrash(api, draft, accountId)) return true;
-  // A tab just opened may not know its folders yet.
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  return tryTrash(api, draft, accountId);
+export const TRASH_KEY = 'trash:';
+const TRASH_TRIES = 3;
+
+/**
+ * Resolves to whether the draft left its folder, or will. Bulwark refuses to
+ * move until it has loaded its folders, and a page opened on its own, as in a
+ * new tab or after a reload, never loads them. The draft is then noted, and
+ * `finishTrash` moves it once the user is back in the mail.
+ */
+export async function moveToTrash(api, { emailId }, accountId) {
+  let result;
+  for (let tries = 0; tries < TRASH_TRIES; tries++) {
+    if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 1000));
+    result = await tryTrash(api, emailId, accountId);
+    if (!result.refused) return result.moved;
+  }
+  if (!result.folders) return false;
+  try {
+    await api.storage.set(TRASH_KEY + emailId, { accountId, folders: result.folders });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-async function tryTrash(api, { emailId }, accountId) {
+let finishing = false;
+
+/** Moves the drafts noted while Bulwark had no folders, if it has them now. */
+export async function finishTrash(api) {
+  if (finishing) return;
+  finishing = true;
+  try {
+    for (const key of (await api.storage.keys()).filter((each) => each.startsWith(TRASH_KEY))) {
+      const noted = await api.storage.get(key);
+      if (!noted) continue; // Another tab finished it.
+      for (let tries = 0; tries < TRASH_TRIES; tries++) {
+        // Bulwark tells of the folders just before it keeps them.
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const { refused } = await tryTrash(api, key.slice(TRASH_KEY.length), noted.accountId, noted.folders);
+        if (refused) continue;
+        await api.storage.remove(key);
+        break;
+      }
+    }
+  } catch (error) {
+    api.log.warn(`Could not finish moving drafts to the trash: ${error.message}`);
+  } finally {
+    finishing = false;
+  }
+}
+
+/** With `expected`, a message that is no longer in those folders is left alone. */
+async function tryTrash(api, emailId, accountId, expected) {
+  let folders;
+  let accepted = false;
   try {
     const before = await api.email.get(emailId, accountId);
-    for (const { id, role } of await api.mailboxes.list()) {
-      if (role !== 'trash') continue;
+    if (!before) return { moved: true };
+    folders = String(before.mailboxIds);
+    if (expected && folders !== expected) return { moved: true };
+    const trashes = (await api.mailboxes.list()).filter(({ role }) => role === 'trash');
+    for (const { id } of trashes) {
       try {
         await api.email.move([emailId], id, accountId);
+        accepted = true;
         break;
       } catch {
         // The trash of another account; the check below tells if none worked.
       }
     }
     const after = await api.email.get(emailId, accountId);
-    return !after || String(after.mailboxIds) !== String(before.mailboxIds);
+    if (!after || String(after.mailboxIds) !== folders) return { moved: true };
+    return { moved: false, refused: !accepted && trashes.length > 0, folders };
   } catch {
-    return false;
+    // A read that failed says nothing about the move: look again.
+    return { moved: false, refused: true, folders };
   }
 }
 
