@@ -147,6 +147,8 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 | RNF-08 | **Apariencia:** usa los controles de Bulwark y respeta sus temas claro y oscuro. El correo se muestra siempre con sus propios colores |
 | RNF-09 | **Compatibilidad:** Bulwark 1.26.3 o posterior, en las versiones actuales de Chrome, Firefox y Safari |
 | RNF-10 | **Licencias:** todos los componentes, incluidas sus dependencias, son de código abierto, con licencia aprobada por la OSI que permita uso comercial y modificación. No se usan componentes de pago, versiones de prueba ni servicios de terceros. La compilación falla si entra una licencia no permitida |
+| RNF-11 | **Editor:** se usa Jodit, edición de código abierto (paquete `jodit`, MIT), para los modos Visual y HTML. No se usa Jodit PRO ni se construye otro editor |
+| RNF-12 | **Limpieza:** se usa DOMPurify (paquete `dompurify`). Todo HTML que no haya pasado por DOMPurify se considera peligroso y nunca llega a Jodit en modo Visual: borradores, archivos importados, contenido pegado y cambios hechos en modo HTML |
 
 ## 7. Criterios de aceptación de la primera entrega
 

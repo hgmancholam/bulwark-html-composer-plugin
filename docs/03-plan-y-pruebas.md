@@ -104,6 +104,7 @@ Las pruebas usan solo cuentas locales y direcciones `example.com`. Nunca envían
 
 | # | Decisión | Fecha |
 |---|---|---|
+| D-8 | Editor: Jodit (MIT), con DOMPurify como limpieza obligatoria | 30-dic-2026 |
 | D-9 | Solo componentes de código abierto, que se puedan personalizar | 30-dic-2026 |
 | D-7 | Sin plantillas: basta con poder armar un correo HTML | 30-dic-2026 |
 | D-6 | El editor tiene dos modos, Visual (WYSIWYG) y HTML, sobre el mismo correo | 30-dic-2026 |
@@ -113,7 +114,6 @@ Las pruebas usan solo cuentas locales y direcciones `example.com`. Nunca envían
 
 | # | Decisión | Propuesta |
 |---|---|---|
-| D-8 | Editor | Jodit |
 | D-2 | ¿La vista previa se abre sola o solo desde el menú? | Sola, con opción para desactivarla |
 | D-3 | Licencia del repositorio | AGPL-3.0 si se reutiliza código de `bulwarkmail/plugins`, que usa esa licencia |
 | D-4 | ¿Se publica en el directorio de extensiones de Bulwark? | Decidir después de la fase 1 |

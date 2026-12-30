@@ -88,7 +88,7 @@ Al guardar cambios se crea el borrador nuevo primero y solo después se retira e
 
 **El código HTML es la única fuente.** Los dos modos leen y modifican el mismo texto; no hay una segunda copia que sincronizar. Así se evita el problema que originó este proyecto: un editor que convierte el correo a su propio formato y lo devuelve distinto. Por eso no sirve un editor como Tiptap, que descarta lo que no reconoce.
 
-**Editor propuesto: Jodit**, que incluye los dos modos (ver [análisis de herramientas](04-analisis-de-herramientas.md)).
+**Editor: Jodit**, que incluye los dos modos (ver [análisis de herramientas](04-analisis-de-herramientas.md)).
 
 1. El plugin separa la cabecera del correo (`<!doctype>`, `<head>` y la etiqueta `<body>`) y la guarda sin cambios.
 2. DOMPurify limpia el contenido de `<body>` antes de abrirlo en modo Visual. Si quita algo, el usuario recibe un aviso.
