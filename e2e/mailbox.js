@@ -21,7 +21,8 @@ async function mailbox(user) {
     },
     /** Deletes the messages with this subject from every folder. */
     async remove(subject) {
-      const { ids } = await call('Email/query', { filter: { subject }, limit: 100 });
+      // Not by subject: the server's search index lags behind new messages.
+      const { ids } = await call('Email/query', { limit: 500 });
       const { list } = await call('Email/get', { ids, properties: ['subject'] });
       await call('Email/set', { destroy: list.filter((email) => email.subject === subject).map((email) => email.id) });
     },
