@@ -1,0 +1,101 @@
+import { hasDesign } from './lib/detect.js';
+
+export const PAGE = 'preview';
+const ALLOWED_KEY = 'openNormally';
+const ALLOWED_FOR = 2 * 60_000;
+// Bulwark runs the two hooks one right after the other.
+const DRAFT_FOR = 10_000;
+// After 10 minutes Bulwark stops waiting and opens its editor under the preview.
+const HOLD_FOR = 9 * 60_000;
+
+const htmlOf = (email) =>
+  (email.htmlBody ?? [])
+    .filter((part) => part.type === 'text/html')
+    .map((part) => email.bodyValues?.[part.partId]?.value ?? '')
+    .join('');
+const emailsOf = (list) => (list ?? []).map((entry) => entry.email).filter(Boolean).join();
+
+/** Asks before Bulwark's editor opens a designed draft. */
+export function confirmNormalEditor(api) {
+  const t = api.i18n.t;
+  return api.ui.confirm({ title: t('normal.title'), message: t('normal.message'), confirmLabel: t('normal.confirm'), cancelLabel: t('normal.cancel') });
+}
+
+/**
+ * Lets the draft's next opening through and shows the draft. Plugins cannot
+ * open Bulwark's editor on a saved draft themselves.
+ */
+export async function openNormally(api, { emailId, accountId }) {
+  await api.storage.set(ALLOWED_KEY, { emailId, at: Date.now() });
+  await api.ui.openEmail({ id: emailId, ...(accountId && { accountId }) });
+  await api.toast.info(api.i18n.t('normal.again'));
+}
+
+export function createOpener(api) {
+  let opened = null;
+
+  /** Resolves to true when the user chose Bulwark's editor. */
+  async function showPreview(draft) {
+    const { emailId, accountId } = draft;
+    try {
+      const choice = await api.ui.openDialog({ title: api.i18n.t('preview.title'), slot: 'plugin-dialog', width: 960, fill: true, extraProps: draft });
+      return choice === 'normal' && (await confirmNormalEditor(api));
+    } catch (error) {
+      if (error.code !== 'user_action_required') throw error;
+      // On a phone a dialog needs a tap in the plugin first; a page does not.
+      await api.ui.setPages([{ id: PAGE, title: api.i18n.t('preview.title'), icon: 'eye' }]);
+      if (!(await api.ui.openPage(PAGE, [emailId, accountId].filter(Boolean).join('/')))) throw new Error('The preview page did not open');
+      return false;
+    }
+  }
+
+  async function wasAllowed(emailId) {
+    const allowed = await api.storage.get(ALLOWED_KEY);
+    if (allowed?.emailId !== emailId) return false;
+    await api.storage.remove(ALLOWED_KEY);
+    return Date.now() - allowed.at < ALLOWED_FOR;
+  }
+
+  return {
+    /** Notes a designed draft; this hook cannot stop the editor. */
+    async onBeforeEditDraft(email) {
+      opened = null;
+      if (!api.plugin.settings.autoPreview || !hasDesign(htmlOf(email)) || (await wasAllowed(email.id))) return;
+      opened = { emailId: email.id, accountId: email.sourceAccountId, to: emailsOf(email.to), subject: email.subject ?? '', at: Date.now() };
+    },
+
+    /** Shows the preview instead of the editor for the draft just noted. */
+    async onBeforeCompose({ mode, to, subject }) {
+      const draft = opened;
+      opened = null;
+      // Bulwark leaves the subject empty when the draft has its "no subject" text.
+      const same = draft && mode === 'new' && Date.now() - draft.at < DRAFT_FOR && (to ?? []).join() === draft.to && (!subject || subject === draft.subject);
+      if (!same) return;
+      const { emailId, accountId } = draft;
+      let late = false;
+      let timer;
+      const choice = showPreview({ emailId, accountId }).then(async (normal) => {
+        if (normal && late) await openNormally(api, { emailId, accountId });
+        return normal;
+      });
+      const limit = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          late = true;
+          resolve(false);
+        }, HOLD_FOR);
+      });
+      try {
+        // If the preview fails, the error reaches Bulwark and its editor opens.
+        return (await Promise.race([choice, limit])) ? undefined : false;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
+    async onAction({ surface, actionId, context }) {
+      if (surface !== 'message-row-actions' || actionId !== 'preview') return;
+      const draft = { emailId: context.emailId, accountId: context.accountId };
+      if (await showPreview(draft)) await openNormally(api, draft);
+    },
+  };
+}

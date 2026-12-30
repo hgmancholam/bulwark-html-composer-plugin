@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { hasDesign } from '../src/lib/detect.js';
-import { forDisplay } from '../src/lib/display.js';
+import { forDisplay, previewDocument } from '../src/lib/display.js';
 import { parseMessage, recipientsOf } from '../src/lib/message.js';
 import { prepareSend, prepareTest } from '../src/lib/outgoing.js';
 
@@ -27,10 +27,11 @@ describe('design detection', () => {
   test.each([
     ['<p style="background-color:#eee">x</p>', true],
     ['<div bgcolor="#eee">x</div>', true],
-    ['<p><img alt="a" src="cid:x@y"></p>', true],
     ['<table><tr><td>layout</td></tr></table>', true],
     ['<table border="0"><tr><td><table border="1"><tr><td>1</td></tr></table></td></tr></table>', true],
     ['', false],
+    // A pasted screenshot
+    ['<p>Look</p><p><img alt="a" src="cid:x@y"></p>', false],
     [undefined, false],
     ['<p>some <span style="background-color:yellow">highlight</span></p>', false],
     ['<p style="background-color:transparent">x</p>', false],
@@ -78,6 +79,18 @@ describe('display copy', () => {
   test('does not let a MIME type break out of the attribute', () => {
     const attachments = [{ contentId: '<a>', mimeType: 'image/png" onerror="x', content: new ArrayBuffer(1) }];
     expect(forDisplay({ html: '<img src="cid:a">', attachments }).html).toBe('<img src="data:application/octet-stream;base64,AA==">');
+  });
+
+  test('lists only the files outside the design', () => {
+    const file = (contentId) => ({ contentId, mimeType: 'image/png', content: new ArrayBuffer(1) });
+    const attachments = [file('<used>'), file('<unused>'), file(undefined)];
+    expect(forDisplay({ html: '<img src="cid:used">', attachments }).files).toEqual(attachments.slice(1));
+  });
+
+  test('the preview document keeps the doctype first and sends links nowhere', () => {
+    const doc = previewDocument('<!doctype html>\n<html><a href="https://example.com" target="_self" title="t">x</a></html>');
+    expect(doc).toMatch(/^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]+"><base target="_blank">\n<html>/);
+    expect(doc).toContain('<a href="https://example.com" title="t">');
   });
 
   test('a link is not a remote image', () => {

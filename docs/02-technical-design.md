@@ -29,10 +29,14 @@ The dialog is at most 640 px high. That is why the editor goes in its own page.
 `onBeforeEditDraft` receives the draft, but can only transform it: **it cannot prevent the editor from opening** and has 5 seconds. In Bulwark's code (`components/mail/use-compose-entries.ts`), that hook is followed by `onBeforeCompose`, which can stop the opening if it returns `false`.
 
 1. `onBeforeEditDraft` checks whether the draft has a design, records its `id` and returns `undefined`.
-2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record, opens the preview and returns `false`. On a phone it uses `api.ui.openPage` instead of a dialog, because a dialog there needs a click in the plugin first.
+2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record and opens the preview. It waits for the user's choice: **Open in the normal editor** lets the editor open, and anything else returns `false`. It waits at most 9 minutes, because at 10 Bulwark opens its editor. On a phone it uses `api.ui.openPage` instead of a dialog, because a dialog there needs a click in the plugin first, and returns `false` at once.
 3. In any other case, it lets the editor open.
 
+From the phone page or the message list, a plugin cannot open Bulwark's editor on a saved draft. **Open in the normal editor** there shows the draft in the reader and lets its next opening through for 2 minutes. Only the draft's `id` and the time are stored for this.
+
 **Limits**
+
+- Each time the hook returns `false`, Bulwark shows "A plugin stopped this." The plugin cannot hide that message.
 
 - The order of the two hooks comes from the code, not from a documented contract. An update could change it.
 - `hooks/use-saved-draft.ts`, which restores a draft after a reload, runs the first hook, but the second does not appear in that file. The normal editor would open there.
@@ -139,7 +143,7 @@ Tested with a plain editable area, not with Jodit.
 
 - The email's HTML is treated as untrusted content, even in the user's own drafts.
 - It is never inserted into the plugin's document. It is only shown in the inner iframes.
-- Links in the preview do not navigate. Their address is shown as text.
+- Links in the preview do not navigate. They aim at a new window, which the sandbox refuses.
 - No email content is stored in `api.storage`, which stays unencrypted in the browser. Only preferences are stored.
 - Nothing is sent without a click and a confirmation from the user.
 - Minimal dependencies, with versions pinned in the lockfile.
@@ -161,8 +165,9 @@ Tested with a plain editable area, not with Jodit.
     "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page"
   ],
   "settingsSchema": {
-    "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "default": true }
-  }
+    "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "description": "settings.autoPreviewHelp", "default": true }
+  },
+  "locales": { "en": {}, "es": {} }
 }
 ```
 

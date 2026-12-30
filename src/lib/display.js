@@ -21,6 +21,20 @@ function toDataUrl({ mimeType, content }) {
   return `data:${type};base64,${btoa(binary)}`;
 }
 
+const DOCTYPE = /^\s*<!doctype[^>]*>/i;
+const LINK_TARGET = /(<(?:a|area|form)\b[^>]*?)\starget\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
+
+/**
+ * The document for the preview's `sandbox=""` iframe. Links aim at a new
+ * window, which the sandbox refuses, so a click never replaces the email.
+ */
+export function previewDocument(html) {
+  const doctype = html.match(DOCTYPE)?.[0] ?? '';
+  const rest = html.slice(doctype.length).replace(LINK_TARGET, '$1');
+  return `${doctype}<meta http-equiv="Content-Security-Policy" content="${POLICY}"><base target="_blank">${rest}`;
+}
+
 /**
  * The HTML to show, with embedded images in place (FR-03), and what to warn
  * about (FR-07). For display only: never send or save this copy.
@@ -43,6 +57,8 @@ export function forDisplay({ html = '', text = '', subject = '', attachments = [
 
   return {
     html: shown,
+    // Files that are not images inside the design
+    files: attachments.filter((file) => !urls.has(file.contentId?.replace(/^<|>$/g, ''))),
     warnings: {
       missingImages: [...missingImages],
       remoteImages: REMOTE_RESOURCE.test(html.replace(COMMENT, '')),

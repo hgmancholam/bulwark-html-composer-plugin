@@ -5,10 +5,10 @@ const BULWARK_MARKER = /\sdata-(?:signature-block|quoted-html)/i;
 // Tables with a visible border hold data; layout tables have none.
 const DATA_TABLE = /<table\b(?=[^>]*\sborder\s*=\s*["']?[1-9])[^>]*>(?:(?!<table\b)[\s\S])*?<\/table\s*>/gi;
 
+// Embedded images alone don't count: a pasted screenshot is an ordinary email.
 const DESIGN_SIGNS = [
   /<table\b/i,
   /<style\b/i,
-  /<img\b[^>]*\ssrc\s*=\s*["']?\s*cid:/i,
   /<[^>]+\sbgcolor\s*=/i,
   // A background on span or mark is ordinary highlighting.
   /<(?!span\b|mark\b)[^>]+\sstyle\s*=[^>]*\bbackground(?:-color|-image)?\s*:\s*(?!transparent|none|inherit|initial)/i,

@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createOpener, openNormally } from '../src/open.js';
+
+const draft = (html, extra) => ({
+  id: 'd1', subject: 'Offer', to: [{ name: 'Bob', email: 'bob@example.org' }],
+  htmlBody: [{ partId: '1', type: 'text/html' }], bodyValues: { 1: { value: html } }, ...extra,
+});
+const DESIGN = '<table><tr><td>x</td></tr></table>';
+const compose = { mode: 'new', to: ['bob@example.org'], cc: [], subject: 'Offer', body: 'x' };
+
+let api, stored, answer, opener;
+beforeEach(() => {
+  vi.useFakeTimers();
+  stored = new Map();
+  answer = async () => null;
+  api = {
+    i18n: { t: (key) => key },
+    plugin: { settings: { autoPreview: true } },
+    storage: { get: async (key) => stored.get(key) ?? null, set: async (key, value) => void stored.set(key, value), remove: async (key) => void stored.delete(key) },
+    toast: { info: vi.fn() },
+    ui: { openDialog: vi.fn((options) => answer(options)), confirm: vi.fn(async () => true), setPages: vi.fn(), openPage: vi.fn(async () => true), openEmail: vi.fn() },
+  };
+  opener = createOpener(api);
+});
+afterEach(() => vi.useRealTimers());
+const open = async (email = draft(DESIGN), options = compose) => {
+  expect(await opener.onBeforeEditDraft(email)).toBeUndefined();
+  return opener.onBeforeCompose(options);
+};
+
+test('a designed draft opens the preview and not the editor', async () => {
+  expect(await open(draft(DESIGN, { sourceAccountId: 'a1' }))).toBe(false);
+  expect(api.ui.openDialog.mock.calls[0][0].extraProps).toEqual({ emailId: 'd1', accountId: 'a1' });
+});
+
+test.each([
+  ['a plain draft', draft('<p>Hello</p>'), compose],
+  ['a text part', draft(DESIGN, { htmlBody: [{ partId: '1', type: 'text/plain' }] }), compose],
+  ['a reply', draft(DESIGN), { ...compose, mode: 'reply' }],
+  ['another subject', draft(DESIGN), { ...compose, subject: 'Other' }],
+  ['other recipients', draft(DESIGN), { ...compose, to: [] }],
+])('%s opens the editor', async (_, email, options) => {
+  expect(await open(email, options)).toBeUndefined();
+  expect(api.ui.openDialog).not.toHaveBeenCalled();
+});
+
+test('a new message after a draft opens the editor', async () => {
+  await open();
+  expect(await opener.onBeforeCompose(compose)).toBeUndefined();
+  await opener.onBeforeEditDraft(draft(DESIGN));
+  vi.advanceTimersByTime(11_000);
+  expect(await opener.onBeforeCompose(compose)).toBeUndefined();
+});
+
+test('the setting turns it off', async () => {
+  api.plugin.settings.autoPreview = false;
+  expect(await open()).toBeUndefined();
+});
+
+test('the normal editor opens only after the warning is accepted', async () => {
+  answer = async () => 'normal';
+  expect(await open()).toBeUndefined();
+  api.ui.confirm.mockResolvedValueOnce(false);
+  expect(await open()).toBe(false);
+});
+
+test('stops holding the editor before Bulwark opens it by itself', async () => {
+  let choose;
+  answer = () => new Promise((resolve) => { choose = resolve; });
+  const held = open();
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  expect(await held).toBe(false);
+  choose('normal');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd1' });
+});
+
+test('a phone gets a page', async () => {
+  answer = async () => { throw Object.assign(new Error('tap first'), { code: 'user_action_required' }); };
+  expect(await open(draft(DESIGN, { sourceAccountId: 'a1' }))).toBe(false);
+  expect(api.ui.openPage).toHaveBeenCalledWith('preview', 'd1/a1');
+});
+
+test('any other failure reaches Bulwark, which opens its editor', async () => {
+  answer = async () => { throw new Error('no dialog'); };
+  await expect(open()).rejects.toThrow('no dialog');
+});
+
+test('openNormally lets one opening of that draft through', async () => {
+  await openNormally(api, { emailId: 'd1' });
+  expect(await open(draft(DESIGN, { id: 'd2' }))).toBe(false);
+  expect(await open()).toBeUndefined();
+  expect(await open()).toBe(false);
+  await openNormally(api, { emailId: 'd1' });
+  vi.advanceTimersByTime(3 * 60_000);
+  expect(await open()).toBe(false);
+});
+
+test('the list action previews the message', async () => {
+  answer = async () => 'normal';
+  await opener.onAction({ surface: 'message-row-actions', actionId: 'preview', context: { emailId: 'd9' } });
+  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd9' });
+});

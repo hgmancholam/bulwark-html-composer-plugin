@@ -1,0 +1,110 @@
+import api from '@plugin-host';
+import { Alert, Button, Chip, DetailList, DetailRow, DialogButtons, EmptyState, ErrorState, Loading, Row, Segmented, Stack, Text } from '@plugin-host/ui';
+import { createElement as h, useEffect, useMemo, useState } from 'react';
+import { forDisplay, previewDocument } from '../lib/display.js';
+import { parseMessage } from '../lib/message.js';
+import { confirmNormalEditor, openNormally } from '../open.js';
+
+const t = (key, vars) => api.i18n.t(key, vars);
+const MOBILE_WIDTH = 360;
+
+const people = (list) =>
+  [list ?? []]
+    .flat()
+    .flatMap((entry) => entry.group ?? entry)
+    .map(({ name, address }) => (name && address ? `${name} <${address}>` : address || name))
+    .join(', ');
+
+function useMessage(emailId, accountId) {
+  const [state, setState] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setState({});
+    api.email
+      .getRaw(emailId, accountId)
+      .then(parseMessage)
+      .then(
+        (message) => current && setState({ message, shown: forDisplay(message) }),
+        (error) => current && setState({ error }),
+      );
+    return () => {
+      current = false;
+    };
+  }, [emailId, accountId, attempt]);
+  return { ...state, retry: () => setAttempt((n) => n + 1) };
+}
+
+function Warnings({ missingImages, remoteImages, variables }) {
+  const warn = (key, vars) => h(Alert, { key, tone: 'warning', icon: 'alert-triangle' }, t(key, vars));
+  return [
+    missingImages.length > 0 && warn('warn.missingImages', { list: missingImages.join(', ') }),
+    remoteImages && warn('warn.remoteImages'),
+    variables.length > 0 && warn('warn.variables', { list: variables.join(', ') }),
+  ];
+}
+
+function Message({ message, shown }) {
+  const [width, setWidth] = useState('desktop');
+  const srcDoc = useMemo(() => previewDocument(shown.html), [shown.html]);
+  const row = (key, value) => h(DetailRow, { label: t(key) }, value);
+  return [
+    h(DetailList, { key: 'details' },
+      row('preview.from', people(message.from) || t('preview.none')),
+      row('preview.to', people(message.to) || t('preview.none')),
+      message.cc?.length > 0 && row('preview.cc', people(message.cc)),
+      message.bcc?.length > 0 && row('preview.bcc', people(message.bcc)),
+      row('preview.subject', message.subject || t('preview.noSubject')),
+      shown.files.length > 0 &&
+        row('preview.attachments', h(Row, null, shown.files.map((file, i) => h(Chip, { key: i, icon: 'paperclip', label: file.filename || file.mimeType }))))),
+    h(Warnings, { key: 'warnings', ...shown.warnings }),
+    message.html && h(Row, { key: 'width', justify: 'between' },
+      h(Segmented, {
+        label: t('preview.width'),
+        value: width,
+        onChange: setWidth,
+        options: ['desktop', 'mobile'].map((value) => ({ value, label: t(`preview.${value}`) })),
+      }),
+      h(Text, { tone: 'muted', size: 'xs' }, t('preview.differs'))),
+    message.html
+      ? h('iframe', {
+          key: 'email',
+          title: t('preview.title'),
+          sandbox: '',
+          srcDoc,
+          // The email keeps its own colors in the dark theme.
+          style: { flex: '1 0 360px', width: width === 'mobile' ? MOBILE_WIDTH : '100%', maxWidth: '100%', alignSelf: 'center', border: 0, background: '#fff', colorScheme: 'light' },
+        })
+      : h(Text, { key: 'text', preLine: true }, message.text),
+  ];
+}
+
+function Preview({ emailId, accountId, children }) {
+  const { message, shown, error, retry } = useMessage(emailId, accountId);
+  let content = h(Loading, { label: t('preview.loading') });
+  if (error) content = h(ErrorState, { title: t('preview.failed'), description: error.message, onRetry: retry });
+  if (message) content = h(Message, { message, shown });
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, height: '100%', overflowY: 'auto' } }, content, children);
+}
+
+export function PreviewDialog({ emailId, accountId, onResult }) {
+  return h(Preview, { emailId, accountId },
+    h(DialogButtons, {
+      buttons: [
+        { id: 'normal', label: t('button.normal'), variant: 'secondary' },
+        { id: 'close', label: t('button.close') },
+      ],
+      onClick: onResult,
+    }));
+}
+
+export function PreviewPage({ path }) {
+  const [emailId, accountId] = (path ?? '').split('/');
+  if (!emailId) return h(EmptyState, { icon: 'eye', title: t('preview.empty'), description: t('preview.emptyHelp') });
+  const draft = { emailId, accountId };
+  const normal = async () => {
+    if (await confirmNormalEditor(api)) await openNormally(api, draft);
+  };
+  return h('div', { style: { height: '100%', padding: 16, boxSizing: 'border-box' } },
+    h(Preview, draft, h(Stack, null, h(Button, { variant: 'secondary', onClick: normal }, t('button.normal')))));
+}

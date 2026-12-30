@@ -70,7 +70,7 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-01 | Show the saved HTML, without passing it through Bulwark's editor | P1 |
-| FR-02 | Detect designed drafts: layout tables, a `<style>` block, `cid:` images or background colors. The rule must be testable on its own | P1 |
+| FR-02 | Detect designed drafts: layout tables, a `<style>` block or background colors. Embedded images alone do not count, because a pasted screenshot is an ordinary email. Drafts with Bulwark's signature or quote markers do not count either. The rule must be testable on its own | P1 |
 | FR-03 | Show embedded images (`cid:`) in place | P1 |
 | FR-04 | Toggle between desktop and mobile width (360 px) | P1 |
 | FR-05 | Show sender, recipients, subject and attachments | P1 |
