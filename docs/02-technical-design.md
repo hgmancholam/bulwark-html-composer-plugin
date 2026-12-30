@@ -36,6 +36,7 @@ From the phone page or the message list, a plugin cannot open Bulwark's editor o
 
 **Limits**
 
+- **Bulwark's editor can still open right after the page loads.** Until the plugin starts, about half a second after the list appears in the local test, its hooks do not exist. Bulwark's editor then opens the designed draft and saves its own version over it, even without edits. A plugin can skip the saves while typing (`onBeforeDraftAutoSave`), but not the save on closing.
 - Each time the hook returns `false`, Bulwark shows "A plugin stopped this." The plugin cannot hide that message.
 
 - The order of the two hooks comes from the code, not from a documented contract. An update could change it.
@@ -80,11 +81,13 @@ Tested: the image shows and no script runs.
 
 **Steps for option A**
 
-1. Read the original again and compare its hash with the one that was shown.
-2. Take the recipients from To, Cc and Bcc, and pass them in `envelopeRecipients`.
+1. Take the recipients from To, Cc and Bcc for `envelopeRecipients`, and ask for confirmation. An invalid address, no recipients or a sender that is not one of the user's identities stops the send.
+2. Once confirmed, read the original again and compare its bytes with those shown.
 3. Change only the headers: remove `Bcc`, update `Date` and assign `Message-ID` if missing. The body is not touched, byte for byte.
-4. Call `sendRaw`, which also saves the copy in Sent.
+4. Note the attempt in `api.storage`, then call `sendRaw`, which also saves the copy in Sent.
 5. Once sending is confirmed, move the draft to the trash with `api.email.move`.
+
+**Double sending:** the button works once at a time. The noted attempt (draft `id`, state and time, no content) outlives a closed tab: if the send was not certainly refused, the next one warns that the draft was or may have been sent. If the draft has no `Message-ID`, the plugin derives it from its bytes, so Bulwark can recognize a repeated send.
 
 **Test send (FR-17):** it is the same process with the subject and recipients changed in the copy that is sent. `envelopeRecipients` contains only the user's address.
 
@@ -144,7 +147,7 @@ Tested with a plain editable area, not with Jodit.
 - The email's HTML is treated as untrusted content, even in the user's own drafts.
 - It is never inserted into the plugin's document. It is only shown in the inner iframes.
 - Links in the preview do not navigate. They aim at a new window, which the sandbox refuses.
-- No email content is stored in `api.storage`, which stays unencrypted in the browser. Only preferences are stored.
+- No email content is stored in `api.storage`, which stays unencrypted in the browser. Only preferences, draft `id`s and send times are stored.
 - Nothing is sent without a click and a confirmation from the user.
 - Minimal dependencies, with versions pinned in the lockfile.
 

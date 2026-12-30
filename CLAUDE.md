@@ -2,7 +2,7 @@
 
 Bulwark Webmail plugin to view, compose and send HTML emails without altering their design. Read `docs/` before writing code: it holds the requirements, the design and the plan. Start with `docs/05-environment-and-references.md` to set up the environment.
 
-**Status:** phase 1 in progress (`docs/03-plan-and-tests.md`), without Jodit or DOMPurify (decision D-11). Steps 1.1 to 1.5 are done: designed drafts open in the preview. Sending does not exist yet.
+**Status:** phase 1 in progress (`docs/03-plan-and-tests.md`), without Jodit or DOMPurify (decision D-11). Steps 1.1 to 1.6 are done: designed drafts open in the preview and can be sent as is. The test send is missing.
 
 **Commands:** `npm test`, `npm run build` (writes `dist/html-composer.zip`), `npm run seed` (sample emails into the local test server), `npm run test:e2e` (browser tests; the plugin must be installed there).
 

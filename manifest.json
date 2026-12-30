@@ -59,7 +59,25 @@
       "normal.message": "Bulwark's editor may damage the design of this email.",
       "normal.confirm": "Open anyway",
       "normal.cancel": "Cancel",
-      "normal.again": "Click Edit on the draft to open it in the normal editor."
+      "normal.again": "Click Edit on the draft to open it in the normal editor.",
+      "button.send": "Send as is",
+      "send.title": "Send this email?",
+      "send.confirm": "Send",
+      "send.noUndo": "It is sent at once and cannot be undone.",
+      "send.againTitle": "Send this email again?",
+      "send.again": "Send again",
+      "send.alreadySent": "This draft was already sent on {date}.",
+      "send.maybeSent": "This draft may have been sent on {date}. Check Sent before you continue.",
+      "send.notSent": "The email was not sent",
+      "send.invalid": "These recipients have no valid address: {list}",
+      "send.noRecipients": "The email has no recipients.",
+      "send.noIdentity": "The sender {sender} is not one of your identities.",
+      "send.unreadable": "The draft could not be prepared. It may have been changed or deleted.",
+      "send.changed": "The draft changed, so it was not sent. Check the updated preview.",
+      "send.unknownTitle": "The email may have been sent",
+      "send.unknown": "The connection failed before the server answered. Check Sent before you try again. The draft was kept.",
+      "send.sent": "Email sent",
+      "send.draftKept": "The draft could not be moved to the trash. Delete it yourself so it isn't sent twice."
     },
     "es": {
       "plugin.description": "Previsualiza correos HTML con diseño y envíalos tal como se guardaron.",
@@ -92,7 +110,25 @@
       "normal.message": "El editor de Bulwark puede dañar el diseño de este correo.",
       "normal.confirm": "Abrir de todos modos",
       "normal.cancel": "Cancelar",
-      "normal.again": "Haz clic en Editar en el borrador para abrirlo en el editor normal."
+      "normal.again": "Haz clic en Editar en el borrador para abrirlo en el editor normal.",
+      "button.send": "Enviar tal cual",
+      "send.title": "¿Enviar este correo?",
+      "send.confirm": "Enviar",
+      "send.noUndo": "Se envía de inmediato y no se puede deshacer.",
+      "send.againTitle": "¿Enviar este correo otra vez?",
+      "send.again": "Enviar otra vez",
+      "send.alreadySent": "Este borrador ya se envió el {date}.",
+      "send.maybeSent": "Es posible que este borrador se haya enviado el {date}. Revisa Enviados antes de continuar.",
+      "send.notSent": "El correo no se envió",
+      "send.invalid": "Estos destinatarios no tienen una dirección válida: {list}",
+      "send.noRecipients": "El correo no tiene destinatarios.",
+      "send.noIdentity": "El remitente {sender} no es una de tus identidades.",
+      "send.unreadable": "No se pudo preparar el borrador. Es posible que haya cambiado o se haya eliminado.",
+      "send.changed": "El borrador cambió, así que no se envió. Revisa la vista previa actualizada.",
+      "send.unknownTitle": "Es posible que el correo se haya enviado",
+      "send.unknown": "La conexión falló antes de que el servidor respondiera. Revisa Enviados antes de volver a intentarlo. El borrador se conservó.",
+      "send.sent": "Correo enviado",
+      "send.draftKept": "No se pudo mover el borrador a la papelera. Elimínalo para que no se envíe dos veces."
     }
   }
 }

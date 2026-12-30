@@ -1,35 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { composer, drafts, preview, row } from './webmail.js';
 
 const subjects = { design: 'Autumn offer', plain: 'Meeting notes', simple: 'Quick question', hostile: 'Hostile content', bcc: 'Newsletter' };
-
-async function drafts(page, locale = 'en') {
-  await page.addInitScript(() => {
-    for (const key of ['bulwark-tour-completed', 'tour-completed', 'onboarding-completed', 'welcome-dismissed', 'pwa-install-dismissed']) {
-      try { localStorage.setItem(key, 'true'); } catch { /* sandboxed frames */ }
-    }
-  });
-  await page.goto(`/${locale}/login`);
-  await page.locator('input:not([type="password"]):not([type="hidden"]):not([type="checkbox"])').first().fill('alice@example.org');
-  await page.locator('input[type="password"]').first().fill('test-pass-123');
-  await page.locator('button[type="submit"]').first().click();
-  await page.waitForURL((url) => !url.pathname.includes('/login'));
-  await page.goto(`/${locale}/mail/folder/drafts`);
-  await page.waitForSelector('iframe[title="plugin-html-composer-background"]', { state: 'attached' });
-  await page.waitForTimeout(2000); // The plugin's hooks register after its frame appears.
-}
-
-const row = (page, subject) => page.getByText(subject, { exact: true }).first();
-const composer = (page) => page.locator('[data-composer-subject],[data-composer-send]').first();
-
-/** The plugin frame that shows the preview, and the email inside it. */
-async function preview(page) {
-  let found;
-  await expect(async () => {
-    for (const frame of page.frames()) if (await frame.locator('iframe[sandbox=""]').count()) found = frame;
-    expect(found).toBeTruthy();
-  }).toPass({ timeout: 15_000 });
-  return { frame: found, email: found.frameLocator('iframe[sandbox=""]') };
-}
 
 test('a designed draft opens in the preview', async ({ page }) => {
   await drafts(page);

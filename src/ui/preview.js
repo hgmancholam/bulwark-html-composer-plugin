@@ -1,9 +1,10 @@
 import api from '@plugin-host';
-import { Alert, Button, Chip, DetailList, DetailRow, DialogButtons, EmptyState, ErrorState, Loading, Row, Segmented, Stack, Text } from '@plugin-host/ui';
-import { createElement as h, useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Chip, DetailList, DetailRow, DialogButtons, EmptyState, ErrorState, Loading, Row, Segmented, Text } from '@plugin-host/ui';
+import { createElement as h, useEffect, useMemo, useRef, useState } from 'react';
 import { forDisplay, previewDocument } from '../lib/display.js';
 import { parseMessage } from '../lib/message.js';
 import { confirmNormalEditor, openNormally } from '../open.js';
+import { sendAsIs } from '../send.js';
 
 const t = (key, vars) => api.i18n.t(key, vars);
 const MOBILE_WIDTH = 360;
@@ -23,9 +24,9 @@ function useMessage(emailId, accountId) {
     setState({});
     api.email
       .getRaw(emailId, accountId)
-      .then(parseMessage)
+      .then(async (raw) => ({ raw, message: await parseMessage(raw) }))
       .then(
-        (message) => current && setState({ message, shown: forDisplay(message) }),
+        ({ raw, message }) => current && setState({ raw, message, shown: forDisplay(message) }),
         (error) => current && setState({ error }),
       );
     return () => {
@@ -79,8 +80,33 @@ function Message({ message, shown }) {
   ];
 }
 
-function Preview({ emailId, accountId, children }) {
-  const { message, shown, error, retry } = useMessage(emailId, accountId);
+/** The loaded draft and its one send at a time. */
+function useDraft(draft, onSent) {
+  const loaded = useMessage(draft.emailId, draft.accountId);
+  const sending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    // A second click can arrive before the button is drawn as busy.
+    if (sending.current || !loaded.message) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      const outcome = await sendAsIs(api, draft, loaded);
+      if (outcome === 'sent') return onSent();
+      if (outcome === 'changed') {
+        api.toast.warning(t('send.changed'));
+        loaded.retry();
+      }
+    } catch (error) {
+      api.toast.error(error.message);
+    }
+    sending.current = false;
+    setBusy(false);
+  };
+  return { ...loaded, busy, send };
+}
+
+function Preview({ message, shown, error, retry, children }) {
   let content = h(Loading, { label: t('preview.loading') });
   if (error) content = h(ErrorState, { title: t('preview.failed'), description: error.message, onRetry: retry });
   if (message) content = h(Message, { message, shown });
@@ -88,23 +114,34 @@ function Preview({ emailId, accountId, children }) {
 }
 
 export function PreviewDialog({ emailId, accountId, onResult }) {
-  return h(Preview, { emailId, accountId },
+  const draft = useDraft({ emailId, accountId }, () => onResult('sent'));
+  return h(Preview, draft,
     h(DialogButtons, {
       buttons: [
-        { id: 'normal', label: t('button.normal'), variant: 'secondary' },
-        { id: 'close', label: t('button.close') },
+        { id: 'normal', label: t('button.normal'), variant: 'ghost', disabled: draft.busy },
+        { id: 'close', label: t('button.close'), variant: 'secondary', disabled: draft.busy },
+        { id: 'send', label: t('button.send'), icon: 'send', busy: draft.busy, disabled: !draft.message },
       ],
-      onClick: onResult,
+      onClick: (id) => (id === 'send' ? draft.send() : onResult(id)),
     }));
+}
+
+function DraftPage({ emailId, accountId }) {
+  const [sent, setSent] = useState(false);
+  const draft = useDraft({ emailId, accountId }, () => setSent(true));
+  if (sent) return h(EmptyState, { icon: 'circle-check', title: t('send.sent') });
+  const normal = async () => {
+    if (await confirmNormalEditor(api)) await openNormally(api, { emailId, accountId });
+  };
+  return h('div', { style: { height: '100%', padding: 16, boxSizing: 'border-box' } },
+    h(Preview, draft,
+      h(Row, { justify: 'end' },
+        h(Button, { variant: 'ghost', disabled: draft.busy, onClick: normal }, t('button.normal')),
+        h(Button, { icon: 'send', busy: draft.busy, disabled: !draft.message, onClick: draft.send }, t('button.send')))));
 }
 
 export function PreviewPage({ path }) {
   const [emailId, accountId] = (path ?? '').split('/');
   if (!emailId) return h(EmptyState, { icon: 'eye', title: t('preview.empty'), description: t('preview.emptyHelp') });
-  const draft = { emailId, accountId };
-  const normal = async () => {
-    if (await confirmNormalEditor(api)) await openNormally(api, draft);
-  };
-  return h('div', { style: { height: '100%', padding: 16, boxSizing: 'border-box' } },
-    h(Preview, draft, h(Stack, null, h(Button, { variant: 'secondary', onClick: normal }, t('button.normal')))));
+  return h(DraftPage, { key: path, emailId, accountId });
 }

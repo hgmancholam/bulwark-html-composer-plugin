@@ -8,14 +8,14 @@ export function parseMessage(raw) {
 const ADDRESS = /^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/;
 
 /**
- * Everyone in To, Cc and Bcc, once each. `invalid` lists the entries without
+ * Everyone in To, Cc and Bcc (or only in `fields`), once each. `invalid` lists the entries without
  * a usable address: sending must stop on them instead of skipping someone.
  */
-export function recipientsOf(message) {
+export function recipientsOf(message, fields = ['to', 'cc', 'bcc']) {
   const addresses = new Map();
   const invalid = [];
   for (const { key, value } of message.headers) {
-    if (!['to', 'cc', 'bcc'].includes(key)) continue;
+    if (!fields.includes(key)) continue;
     for (const { name, address } of addressParser(value, { flatten: true })) {
       if (ADDRESS.test(address)) addresses.set(address.toLowerCase(), address);
       else invalid.push(address || name);

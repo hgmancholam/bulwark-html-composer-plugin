@@ -48,9 +48,9 @@ The user writes designed business emails: logo, tables, buttons and colors. Draf
 ### 4.2 Send as is
 
 1. The user clicks **Send as is**.
-2. The plugin reads the draft again. If it changed since it was shown, the plugin updates the preview and does not send.
-3. It shows a confirmation with sender, recipients (To, Cc and Bcc) and subject.
-4. The user confirms and the message is sent.
+2. It shows a confirmation with sender, recipients (To, Cc and Bcc) and subject.
+3. The user confirms. The plugin reads the draft again. If it changed since it was shown, the plugin updates the preview and does not send.
+4. The message is sent.
 5. The message is kept in Sent and the draft moves to the trash.
 
 ### 4.3 Create or edit

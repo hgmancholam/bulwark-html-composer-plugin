@@ -3,9 +3,10 @@ import { defineConfig } from '@playwright/test';
 // Needs the local test server with the plugin installed and the sample emails (npm run seed).
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/sign-in.js',
   timeout: 45_000,
-  workers: 3,
+  workers: 4,
   fullyParallel: true,
   outputDir: '.local/e2e',
-  use: { baseURL: 'http://localhost:3100', locale: 'en-US', viewport: { width: 1300, height: 850 }, screenshot: 'only-on-failure' },
+  use: { storageState: '.local/session.json', baseURL: 'http://localhost:3100', locale: 'en-US', viewport: { width: 1300, height: 850 }, screenshot: 'only-on-failure' },
 });
