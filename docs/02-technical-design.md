@@ -29,10 +29,10 @@ The dialog is at most 640 px high. That is why the editor goes in its own page.
 `onBeforeEditDraft` receives the draft, but can only transform it: **it cannot prevent the editor from opening** and has 5 seconds. In Bulwark's code (`components/mail/use-compose-entries.ts`), that hook is followed by `onBeforeCompose`, which can stop the opening if it returns `false`.
 
 1. `onBeforeEditDraft` checks whether the draft has a design, records its `id` and returns `undefined`.
-2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record and opens the preview. It waits for the user's choice: **Open in the normal editor** lets the editor open, and anything else returns `false`. It waits at most 9 minutes, because at 10 Bulwark opens its editor. On a phone it uses `api.ui.openPage` instead of a dialog, because a dialog there needs a click in the plugin first, and returns `false` at once.
+2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record and opens the preview. It waits for the user's choice: **Use the traditional editor** lets the editor open, and anything else returns `false`. It waits at most 9 minutes, because at 10 Bulwark opens its editor. On a phone it uses `api.ui.openPage` instead of a dialog, because a dialog there needs a click in the plugin first, and returns `false` at once.
 3. In any other case, it lets the editor open.
 
-From the phone page or the message list, a plugin cannot open Bulwark's editor on a saved draft. **Open in the normal editor** there shows the draft in the reader and lets its next opening through for 2 minutes. Only the draft's `id` and the time are stored for this.
+From the phone page or the message list, a plugin cannot open Bulwark's editor on a saved draft. **Use the traditional editor** there shows the draft in the reader and lets its next opening through for 2 minutes. Only the draft's `id` and the time are stored for this.
 
 **Limits**
 
@@ -109,21 +109,24 @@ When saving changes, the new draft is created first and only then is the previou
 
 **The HTML code is the single source.** Both modes read and modify the same text; there is no second copy to synchronize. This avoids the problem that gave rise to this project: an editor that converts the email to its own format and returns it different. That is why an editor like Tiptap, which discards what it does not recognize, is unsuitable.
 
-**Editor: Jodit**, which includes both modes (see [tool analysis](04-tool-analysis.md)).
+**Our own editor (D-13).** Bulwark's upload check refuses Jodit and DOMPurify, so neither is used.
 
-1. The plugin separates the email's header section (`<!doctype>`, `<head>` and the `<body>` tag) and keeps it unchanged.
-2. DOMPurify sanitizes the contents of `<body>` before opening it in Visual mode. If it removes anything, the user gets a warning.
-3. Jodit edits that content in either mode.
-4. When saving or sending, it is rejoined with the header section. If there were no edits, the original is used.
-5. Email blocks (button, columns and signature) are added as custom toolbar buttons.
+1. `scan` (`src/lib/source.js`) splits the source into tags, text and comments, and pairs each start tag with its end tag. It also finds the errors HTML mode shows.
+2. Visual mode (`src/lib/visual.js`) shows a copy where each element carries the index of its tag. An element can be edited only if the browser read it exactly as the source says. The rest is locked, and is edited in HTML mode.
+3. Each edit is written back over its own piece of the source: the text of a block, or one attribute of a tag. Text the user did not touch keeps its exact code, entities included.
+4. HTML mode is a CodeMirror editor (`src/ui/code.js`) over the same source; the errors come from `scan`. **Format code** (`src/lib/format.js`) indents only where a space cannot show, and does nothing when the code has errors. Undo keeps versions of the source, so it works across modes.
 
-**Visual mode security.** Unlike the preview, this iframe needs to run the plugin's editing code:
+**Visual mode security.** The frame uses `sandbox="allow-same-origin"` without `allow-scripts`: the plugin can reach into it, but nothing in it can run, in any browser. Its policy also blocks scripts and every outside resource, and it is set before the email is put in. Scripts, frames, forms' submissions, `<base>`, `<meta http-equiv>` and `on…` attributes are removed from the copy as a second lock; the source keeps them. Clicks never follow links. Tested in Chromium, Firefox and WebKit with hostile emails.
 
-- It uses `sandbox="allow-scripts"`, without `allow-same-origin`: it is isolated from the plugin and the webmail.
-- The iframe inherits the CSP of the plugin's page, so the editor's script must carry that page's `nonce`. A nonce of our own does not work. The email's scripts do not run.
-- It communicates through `postMessage`. The plugin validates each message and its origin.
+**Leaving the page.** Plugins cannot close their page. **Exit** saves and shows the draft in the mail, **Preview** saves and opens the preview dialog over the editor, and **Use the traditional editor** saves and shows the draft, whose next opening goes to Bulwark's editor. After a save the page's address still has the first id, so `savedAs` in `api.storage` leads a reload to the newest version.
 
-Tested with a plain editable area, not with Jodit.
+**Limits**
+
+- **Options** has the read receipt and the priority. Delivery notification and required TLS are not possible: `sendRaw` does not take them.
+- A button's copy for Outlook, inside a conditional comment, is not shown. The editor warns when a changed link also appears there.
+- Text directly beside a table in the same cell is locked.
+
+**Saving** (`src/edit.js`, `src/lib/build.js`). The message is written again: the new HTML and plain text, the same files, and the original's other headers, such as `List-Unsubscribe`. Signed or encrypted messages, and those with another email inside, cannot be edited. Sending saves first and then follows section 5 with the bytes the server kept.
 
 ## 8. Permissions
 
@@ -138,8 +141,9 @@ Tested with a plain editable area, not with Jodit.
 | `identity:read` | Choose the sender | P1 |
 | `ui:message-list` | **Preview** action in the list | P1 |
 | `ui:app-page` | Preview on phones (P1) and editor page (P2) | P1 |
-| `contacts:read` | Suggest recipients (FR-62) | P2 |
+| `contacts:read` | Suggest recipients (FR-62). Not requested yet | P3 |
 | `compose:open` | Switch to Bulwark's editor (FR-61) | P2 |
+| `settings:read` | List the user's tags for the **Tags** menu | P2 |
 
 `http:fetch`, `http:proxy` and `httpOrigins` are not requested: the plugin does not need the network. In the privileged tier this is a rule of our code, not a technical barrier.
 
@@ -148,7 +152,8 @@ Tested with a plain editable area, not with Jodit.
 - The email's HTML is treated as untrusted content, even in the user's own drafts.
 - It is never inserted into the plugin's document. It is only shown in the inner iframes.
 - Links in the preview do not navigate. They aim at a new window, which the sandbox refuses.
-- No email content is stored in `api.storage`, which stays unencrypted in the browser. Only preferences, draft `id`s and send times are stored.
+- `api.storage` holds only preferences, draft `id`s and send times.
+- **Unsaved changes are kept unencrypted in the browser** (IndexedDB), with recipients and attachments, until the draft is saved, sent or discarded, or for 30 days. Signing out does not delete them. They are offered only to the same sender.
 - Nothing is sent without a click and a confirmation from the user.
 - Minimal dependencies, with versions pinned in the lockfile.
 
@@ -158,7 +163,7 @@ Tested with a plain editable area, not with Jodit.
 {
   "id": "html-composer",
   "name": "HTML Composer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Giovanny Manchola",
   "type": "ui-extension",
   "tier": "privileged",
@@ -166,10 +171,12 @@ Tested with a plain editable area, not with Jodit.
   "minAppVersion": "1.26.3",
   "permissions": [
     "email:read", "email:blob-read", "email:send", "email:write",
-    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page"
+    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page",
+    "compose:open", "settings:read"
   ],
   "settingsSchema": {
-    "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "description": "settings.autoPreviewHelp", "default": true }
+    "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "description": "settings.autoPreviewHelp", "default": true },
+    "newMessages": { "type": "boolean", "label": "settings.newMessages", "description": "settings.newMessagesHelp", "default": false }
   },
   "locales": { "en": {}, "es": {} }
 }
@@ -179,9 +186,9 @@ Tested with a plain editable area, not with Jodit.
 
 | Risk | Response |
 |---|---|
-| **Open, blocks phase 2.** Bulwark 1.26.3 refuses an admin upload whose code contains an `innerHTML` assignment or `document.write` (`app/api/admin/plugins/route.ts`). Jodit 4.22.5 has both and DOMPurify 3.5.2 has the first. User uploads only get a warning, but can never be privileged | Phase 1 uses neither library. Ask Bulwark's maintainers how to ship an editor library. The check is not bypassed by disguising the code |
+| Bulwark refuses an admin upload whose code contains `eval`, `document.write` or an `innerHTML` assignment | The build fails on the same patterns, and no library with them is used |
 | A Bulwark update changes the hooks | End-to-end tests before updating and a manual action in the list |
 | The privileged tier gives full access to the webmail | Small codebase, review before installing and no external connections |
 | Double sending or loss of the draft. `sendRaw` does not stop a repeat | Our own lock per draft, draft intact until confirmation and a clear message when in doubt |
-| Visual mode alters parts of the design | Header section kept separately, original intact if there are no edits and round-trip tests |
+| Visual mode alters parts of the design | Only the edited pieces are replaced, unclear code is locked, and round-trip tests |
 | The preview differs from Outlook or Gmail | Test send and a notice in the interface |

@@ -12,7 +12,7 @@
 | `bulwarkmail/plugins`, `test-utils/fake-api.mjs` | Simulated API for unit tests |
 | `bulwarkmail/plugins`, `e2e/helpers.mjs` | Install the plugin, log in and wait for it to load, with Playwright |
 | [`bulwarkmail/webmail`](https://github.com/bulwarkmail/webmail), tag `1.26.3` | Webmail code |
-| [Jodit](https://github.com/xdan/jodit) and [DOMPurify](https://github.com/cure53/DOMPurify) | Required components (NFR-11 and NFR-12) |
+| [Jodit](https://github.com/xdan/jodit) and [DOMPurify](https://github.com/cure53/DOMPurify) | Evaluated and not used (D-13) |
 
 Webmail files worth reading: `components/mail/use-compose-entries.ts`, `hooks/use-saved-draft.ts`, `lib/plugin-sandbox/` and `proxy.ts`, which defines the CSP of the frames.
 
@@ -57,28 +57,6 @@ The administrator login allows 5 attempts every 15 minutes, including successful
 
 - `api.ui.openPage` opens the editor page. Closing it from the plugin is not possible yet: `closePage` is an [open request](https://github.com/bulwarkmail/webmail/issues/2641).
 - `sendRaw`, `submitRaw`, `importRaw` and `fetchBlob` work only in the privileged tier.
-
-## Repeat the Jodit test
-
-1. Take a fictitious email with nested tables, inline styles, `@media` and a `cid:` logo.
-2. Separate the header section and give Jodit only the contents of `<body>`, with the `cid:` images changed to `data:`.
-3. Switch to HTML mode and back to Visual.
-4. Rejoin the header section, restore the `cid:` references and compare a screenshot with that of the original. Wait for fonts and images before each screenshot; otherwise, false differences appear.
-
-Options used:
-
-```js
-Jodit.make('#editor', {
-  iframe: false,
-  beautifyHTML: false,
-  sourceEditor: 'area',
-  enter: 'p',
-  disablePlugins: ['clean-html', 'add-new-line', 'wrap-nodes'],
-  cleanHTML: false,
-});
-```
-
-With `clean-html` disabled, Jodit does not sanitize anything: DOMPurify is indispensable. The combination of the two has not been tested yet.
 
 ## Where to start
 

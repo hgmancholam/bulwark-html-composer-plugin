@@ -6,6 +6,16 @@ import { checkHeaders, prepareSend, prepareTest } from './lib/outgoing.js';
 // shortcut: one small record per sent draft is never deleted; prune by date if storage ever fills up.
 const keyOf = ({ emailId, accountId }) => `send:${accountId ?? ''}:${emailId}`;
 
+/** Keeps the warning about an earlier send when editing makes a new draft. */
+export async function carryRecord(api, from, to) {
+  try {
+    const record = await api.storage.get(keyOf(from));
+    if (record) await api.storage.set(keyOf(to), record);
+  } catch {
+    // Only a warning is lost; the draft is already saved.
+  }
+}
+
 const sameBytes = (a, b) => {
   const [x, y] = [new Uint8Array(a), new Uint8Array(b)];
   return x.length === y.length && x.every((byte, i) => byte === y[i]);
@@ -18,8 +28,21 @@ async function messageIdFor(raw, sender) {
   return `${hex}@${sender.split('@')[1]}`;
 }
 
+export const TAG = '$label:';
+
+/** Puts the draft's tags on the copy in Sent. Resolves to false when it could not. */
+async function copyTags(api, { emailId, accountId }, sent) {
+  try {
+    const tags = ((await api.email.get(emailId, accountId))?.keywords ?? []).filter((each) => each.startsWith(TAG));
+    if (tags.length > 0) await api.email.updateKeywords(sent.emailId, Object.fromEntries(tags.map((each) => [each, true])), sent.emailAccountId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Resolves to whether the draft left its folder. */
-async function moveToTrash(api, { emailId }, accountId) {
+export async function moveToTrash(api, { emailId }, accountId) {
   try {
     const before = await api.email.get(emailId, accountId);
     for (const { id, role } of await api.mailboxes.list()) {
@@ -172,10 +195,12 @@ export async function sendAsIs(api, draft, { raw, message }) {
 
   // From here the email is out: nothing below may say otherwise.
   await api.storage.set(keyOf(draft), { state: 'sent', at: Date.now() }).catch(() => {});
+  const tagged = await copyTags(api, draft, result);
   const moved = await moveToTrash(api, draft, draft.accountId ?? result?.emailAccountId);
   const refused = (result?.rejectedRecipients ?? []).map(({ email, smtpReply }) => (smtpReply ? `${email}: ${smtpReply}` : email));
   if (refused.length > 0) await api.ui.alert({ title: t('send.partly'), message: [t('send.refused'), ...refused].join('\n') });
   if (!moved) await api.ui.alert({ title: t('send.sent'), message: t('send.draftKept') });
+  if (!tagged) api.toast.warning(t('send.tagsLost'));
   if (moved && refused.length === 0) api.toast.success(t('send.sent'));
   return 'sent';
 }

@@ -1,0 +1,284 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { body, cleanUp, head, newDraft, track } from './mailbox.js';
+import { composer, drafts, previewFromList, row } from './webmail.js';
+import { parseMessage } from '../src/lib/message.js';
+
+test.afterEach(async ({ page }) => {
+  await page.close();
+  await cleanUp();
+});
+
+const PNG = readFileSync('e2e/pixel.png');
+const HTML = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>.b{color:#fff}</style></head><body bgcolor="#eeeeee">
+<!--[if mso]><p>Outlook</p><![endif]-->
+<table width="600" style="background:#ffffff"><tr><td>Hello &ntilde; <b>Bob</b></td></tr>
+<tr><td bgcolor="#0066cc"><a class="b" href="https://example.com/a">See more</a></td></tr></table>
+</body></html>
+`;
+
+const frameOf = (page) => page.frameLocator('[data-plugin-page^="html-composer/editor"] iframe');
+const emailOf = (frame) => frame.frameLocator('iframe[sandbox="allow-same-origin"]');
+const view = (frame, name) => frame.getByRole('radio', { name, exact: true }).click();
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const codeOf = (frame) => frame.getByLabel('HTML code');
+const readCode = async (frame) => (await frame.locator('.cm-line').allTextContents()).join('\n');
+const expectCode = (frame, value) => (value instanceof RegExp ? expect.poll(() => readCode(frame)).toMatch(value) : expect.poll(() => readCode(frame)).toBe(value));
+async function writeCode(page, frame, html) {
+  await codeOf(frame).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  if (html) await page.keyboard.insertText(html);
+  else await page.keyboard.press('Backspace');
+}
+const importHtml = (frame, html) => frame.locator('input[accept*=".html"]').setInputFiles({ name: 'design.html', mimeType: 'text/html', buffer: Buffer.from(html) });
+
+async function newEmail(page) {
+  await drafts(page);
+  // A click while Bulwark is still starting can get lost.
+  await expect(async () => {
+    await page.getByRole('link', { name: 'New HTML email' }).or(page.getByRole('button', { name: 'New HTML email' })).first().click({ timeout: 2000 });
+    await expect(page).toHaveURL(/html-composer\/editor/, { timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+  const frame = frameOf(page);
+  await expect(frame.getByLabel('Subject').or(button(frame, 'Continue with them'))).toBeVisible({ timeout: 10_000 });
+  return frame;
+}
+
+// New messages move the list, and a click can land on another row.
+const editFromPreview = (page, subject) =>
+  expect(async () => {
+    if (!(await button(page, 'Edit HTML').isVisible())) await row(page, subject).click({ timeout: 2000 });
+    await button(page, 'Edit HTML').click({ timeout: 5000 });
+  }).toPass({ timeout: 25_000 });
+
+const editFromList = (page, subject) => previewFromList(page, subject, 'More actions', 'Edit design');
+
+const save = async (frame) => {
+  await button(frame, 'Save draft').click();
+  await expect(frame.getByText('Draft saved')).toBeVisible();
+};
+
+test('writes, saves, tests and sends a designed email', async ({ page }) => {
+  const { subject, alice, bob } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('To', { exact: true }).fill('Bob Example <bob@example.org>');
+  await frame.getByLabel('Subject').fill(subject);
+  await importHtml(frame, HTML);
+  const email = emailOf(frame);
+  await email.getByText('See more').click();
+  await frame.getByLabel('Link address').fill('example.com/new?a=1&b=2');
+  await frame.getByLabel('Link address').press('Enter');
+  await email.getByText('Bob', { exact: true }).dblclick();
+  await page.keyboard.type('Robert');
+  await page.screenshot({ path: '.local/editor-visual.png' });
+  const expected = HTML.replace('<b>Bob</b>', '<b>Robert</b>').replace('https://example.com/a', 'https://example.com/new?a=1&amp;b=2');
+  await view(frame, 'HTML');
+  await expectCode(frame, expected);
+  await page.screenshot({ path: '.local/editor-html.png' });
+
+  await save(frame);
+  await frame.getByLabel('Cc', { exact: true }).fill('alice@example.org');
+  await save(frame);
+  expect(await alice.find('drafts', subject)).toHaveLength(1);
+  await button(frame, 'Send me a test').click();
+  await button(page, 'Send test').click();
+  await expect.poll(async () => (await alice.find('inbox', `[TEST] ${subject}`)).length, { timeout: 15_000 }).toBe(1);
+  await button(frame, 'Send').click();
+  await expect(page.getByText('To (1): bob@example.org')).toBeVisible();
+  await button(page.getByRole('dialog'), 'Send').click();
+  await expect(frame.getByText('Email sent')).toBeVisible();
+  await expect.poll(async () => (await bob.find('inbox', subject)).length, { timeout: 15_000 }).toBe(1);
+  const message = await parseMessage((await bob.find('inbox', subject))[0]);
+  expect(message.html.replace(/\r\n/g, '\n').trimEnd()).toBe(expected.trimEnd());
+  expect(message.text.trim()).toBe('Hello ñ Robert\n\nSee more (https://example.com/new?a=1&b=2)');
+  expect(await alice.find('drafts', subject)).toHaveLength(0);
+});
+
+test('editing a draft keeps its images, other headers and the rest of the code', async ({ page }) => {
+  const { subject, source, alice } = await newDraft();
+  await drafts(page);
+  await editFromPreview(page, subject);
+  const frame = frameOf(page);
+  await emailOf(frame).getByText('See the offer').click();
+  await emailOf(frame).getByText('See the offer').evaluate((el) => {
+    const text = el.ownerDocument.createTreeWalker(el, 4).nextNode();
+    el.ownerDocument.getSelection().collapse(text, text.length);
+  });
+  await page.keyboard.type(' now');
+  await save(frame);
+  const [saved, ...more] = await alice.find('drafts', subject);
+  expect(more).toHaveLength(0);
+  expect(await alice.find('trash', subject)).toEqual([source]);
+  const [before, after] = [await parseMessage(source), await parseMessage(saved)];
+  expect(after.html.replace(/\r\n/g, '\n').trimEnd()).toBe(before.html.replace(/\r\n/g, '\n').trimEnd().replace('See the offer', 'See the offer now'));
+  expect(after.attachments.map(({ content }) => Buffer.from(content).toString('base64'))).toEqual(before.attachments.map(({ content }) => Buffer.from(content).toString('base64')));
+  expect(head(saved)).toContain('List-Unsubscribe: <https://example.com/unsubscribe?id=1>,\r\n <mailto:unsubscribe@example.com>');
+  expect(head(saved)).toMatch(/^Bcc: .*carol@example\.org/m);
+
+  // The page's address still has the first id.
+  await page.reload();
+  await expect(emailOf(frame).getByText('See the offer now')).toBeVisible();
+
+  // It opens again with the same code.
+  await drafts(page);
+  await editFromPreview(page, subject);
+  await view(frame, 'HTML');
+  expect((await readCode(frame)).trimEnd()).toBe(after.html.replace(/\r\n/g, '\n').trimEnd());
+  await expect(button(frame, 'Save draft')).toBeDisabled();
+});
+
+test('a change in one view shows in the other, and undo follows', async ({ page }) => {
+  const frame = await newEmail(page);
+  await importHtml(frame, HTML);
+  await emailOf(frame).getByText('See more').click();
+  await page.waitForTimeout(900); // The next change is another step.
+  await page.keyboard.type('X');
+  await view(frame, 'HTML');
+  await expectCode(frame, /X/);
+  await page.waitForTimeout(900);
+  await writeCode(page, frame, HTML.replace('Hello', 'Goodbye').replace('</b>', ''));
+  await expect(frame.getByText('Line 4: <b> is not closed').first()).toBeVisible();
+  await expect(frame.locator('.cm-lintRange-error')).toHaveText('<b');
+  await expect(frame.frameLocator('iframe[sandbox=""]').getByText('Goodbye')).toBeVisible();
+  await codeOf(frame).press('ControlOrMeta+z');
+  await expectCode(frame, /X/);
+  await view(frame, 'Visual');
+  await button(frame, 'Undo').click();
+  await expect(emailOf(frame).getByText('See more', { exact: true })).toBeVisible();
+  await button(frame, 'Redo').click();
+  await expect(emailOf(frame).getByText('X')).toBeVisible();
+});
+
+test('completes tags and attributes, closes tags, and puts the code in order', async ({ page }) => {
+  const frame = await newEmail(page);
+  await view(frame, 'HTML');
+  await writeCode(page, frame, '');
+  await page.keyboard.type('<tab');
+  await expect(frame.getByRole('option', { name: 'table', exact: true })).toBeVisible();
+  await page.screenshot({ path: '.local/complete.png' });
+  await page.waitForTimeout(100); // CodeMirror ignores a choice made at once.
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('>');
+  await expectCode(frame, '<table></table>');
+  await writeCode(page, frame, '<table><tr><td>Hi <b>you</b></td></tr></table>');
+  await button(frame, 'Format code').click();
+  await expectCode(frame, '<table>\n  <tr>\n    <td>Hi <b>you</b></td>\n  </tr>\n</table>\n');
+  await button(frame, 'Undo').click();
+  await expectCode(frame, '<table><tr><td>Hi <b>you</b></td></tr></table>');
+  await writeCode(page, frame, '<tabel>');
+  await button(frame, 'Format code').click();
+  await expect(page.getByText('Fix the errors first').last()).toBeVisible();
+});
+
+test('from a draft, goes to the preview and back, and exits to the mail', async ({ page }) => {
+  const { subject, alice } = await newDraft();
+  await drafts(page);
+  await editFromPreview(page, subject);
+  const frame = frameOf(page);
+  await frame.getByLabel('Subject').fill(`${subject} 2`);
+  await button(frame, 'Preview').click();
+  const dialog = page.getByRole('dialog');
+  await expect(button(dialog, 'Edit HTML')).toBeVisible();
+  await expect.poll(async () => (await alice.find('drafts', `${subject} 2`)).length).toBe(1);
+  await button(dialog, 'Edit HTML').click();
+  await expect(dialog).toBeHidden();
+  await expect(frame.getByLabel('Subject')).toHaveValue(`${subject} 2`);
+  await page.screenshot({ path: '.local/draft-buttons.png' });
+  await button(frame, 'Exit').click();
+  await expect(page).not.toHaveURL(/html-composer/);
+  await expect(row(page, `${subject} 2`)).toBeVisible();
+});
+
+test('from a draft, goes to Bulwark\'s editor after a warning, with the changes', async ({ page }) => {
+  const { subject } = await newDraft();
+  await drafts(page);
+  await editFromPreview(page, subject);
+  const frame = frameOf(page);
+  await frame.getByLabel('Subject').fill(`${subject} 2`);
+  await button(frame, 'Use the traditional editor').click();
+  await expect(page.getByText("Bulwark's editor may damage the design")).toBeVisible();
+  await button(page, 'Open anyway').click();
+  await expect(page).not.toHaveURL(/html-composer/);
+  await page.getByRole('button', { name: /^Edit/ }).first().click();
+  await expect(composer(page)).toBeVisible();
+});
+
+test('keeps the options and tags of the email', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  const pick = async (menu, role, name) => {
+    await frame.getByRole('button', { name: menu }).click();
+    await page.getByRole(role, { name }).click();
+  };
+  await pick('Options', 'menuitemcheckbox', /read receipt/);
+  await pick('Options', 'menuitemradio', 'High');
+  await pick('Tags', 'menuitemcheckbox', 'Red');
+  await frame.getByRole('button', { name: 'Options (2)' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'High' })).toBeChecked();
+  await page.screenshot({ path: '.local/options.png' });
+  await page.keyboard.press('Escape');
+  await save(frame);
+  const [saved] = await alice.find('drafts', subject);
+  expect(head(saved)).toContain('Disposition-Notification-To: alice@example.org\r\nX-Priority: 1 (Highest)\r\nImportance: high');
+
+  await drafts(page);
+  await editFromList(page, subject);
+  await expect(frame.getByRole('button', { name: 'Options (2)' })).toBeVisible();
+  await expect(frame.getByRole('button', { name: 'Tags (1)' })).toBeVisible();
+});
+
+test('embeds an image and attaches a file', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  await view(frame, 'HTML');
+  await writeCode(page, frame, '<p>Look: </p>');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await frame.locator('input[accept^="image/png"]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expectCode(frame, /^<p>Look: <img src="cid:[^"]+" alt="" style="max-width:100%"><\/p>$/);
+  await frame.locator('input[multiple]').setInputFiles({ name: 'año.txt', mimeType: 'text/plain', buffer: Buffer.from('ñ') });
+  await view(frame, 'Visual');
+  await emailOf(frame).locator('img').click();
+  await frame.getByLabel('Image description').fill('A dot');
+  await frame.locator('input[accept^="image/png"]').setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: PNG });
+  await save(frame);
+  const message = await parseMessage((await alice.find('drafts', subject))[0]);
+  expect(message.attachments.map(({ filename, disposition }) => [filename, disposition])).toEqual([['other.png', 'inline'], ['año.txt', 'attachment']]);
+  expect(Buffer.from(message.attachments[0].content).equals(PNG)).toBe(true);
+  expect(message.html).toContain(`<img src="cid:${message.attachments[0].contentId.slice(1, -1)}" alt="A dot"`);
+});
+
+test('offers unsaved changes back after leaving the page', async ({ page }) => {
+  const { subject } = await track();
+  let frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  await importHtml(frame, HTML);
+  await page.waitForTimeout(1200);
+  frame = await newEmail(page);
+  await button(frame, 'Continue with them').click();
+  await expect(frame.getByLabel('Subject')).toHaveValue(subject);
+  await expect(emailOf(frame).getByText('See more')).toBeVisible();
+  await page.waitForTimeout(200);
+  await page.reload();
+  await button(frame, 'Discard them').click();
+  await expect(frame.getByLabel('Subject')).toHaveValue('');
+});
+
+test('a wrong address stops saving and sending', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  await frame.getByLabel('To', { exact: true }).fill('bob@example.org, carol');
+  await button(frame, 'Send').click();
+  await expect(page.getByText('The draft was not saved')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText(/carol/)).toBeVisible();
+  expect(await alice.find('drafts', subject)).toHaveLength(0);
+});
+
+test('New message opens Bulwark\'s editor unless the setting is on', async ({ page }) => {
+  await drafts(page);
+  await page.getByRole('button', { name: 'Compose', exact: true }).first().click();
+  await expect(composer(page)).toBeVisible();
+});

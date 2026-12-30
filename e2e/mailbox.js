@@ -42,7 +42,15 @@ const created = [];
 
 /** Deletes what the tests of this file created, so the samples stay in view. */
 export async function cleanUp() {
-  for (const { subject, ...boxes } of created.splice(0)) await Promise.all(Object.values(boxes).flatMap((box) => [box.remove(subject), box.remove(`[TEST] ${subject}`)]));
+  for (const { subject, ...boxes } of created.splice(0)) await Promise.all(Object.values(boxes).flatMap((box) => [box.remove(subject), box.remove(`${subject} 2`), box.remove(`[TEST] ${subject}`)]));
+}
+
+/** A subject of its own, whose messages are deleted after the test. */
+export async function track() {
+  const subject = `Send test ${crypto.randomUUID()}`;
+  const [alice, bob, carol] = await Promise.all([mailbox('alice'), mailbox('bob'), mailbox('carol')]);
+  created.push({ subject, alice, bob, carol });
+  return { subject, alice, bob, carol };
 }
 
 /** A new draft of the newsletter sample: Bcc, List-Unsubscribe, images and plain text. */

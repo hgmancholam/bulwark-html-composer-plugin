@@ -45,19 +45,17 @@ It ends when the nine [acceptance criteria](01-requirements.md#7-acceptance-crit
 
 ### Phase 2. Two-mode editor
 
-It does not start until D-12 is decided: Bulwark refuses to install the editor library.
+Done, with our own editor instead of Jodit (D-13):
 
-P2 requirements, in this order:
-
-1. **2a. HTML mode:** code with preview, import, images, save, test and send.
-2. **2b. Visual mode:** writing, formatting, blocks and editing panels.
-3. **2c. New messages:** open HTML Composer from **New message** (FR-33 and FR-60 to FR-66).
+1. **2a. HTML mode:** code with preview, import, images, attachments, plain text, save, test and send.
+2. **2b. Visual mode:** click a text to write; change links, images and colors.
+3. **2c. New messages:** the **New HTML email** page, and **New message** when the setting is on.
 
 It ends when the nine [acceptance criteria for the editor](01-requirements.md#8-acceptance-criteria-for-the-editor) are met.
 
 ### Phase 3. Improvements
 
-P3 requirements: compatibility check and locating the selected element in the code.
+P3 requirements: blocks (insert, move, duplicate and delete), more formats, contact suggestions, signatures, compatibility check and locating the selected element in the code.
 
 ## 2. Repository structure
 
@@ -126,13 +124,15 @@ Follow the [installation guide](06-installation-guide.md). An uploaded plugin is
 
 | # | Decision | Date |
 |---|---|---|
+| D-14 | The HTML view uses CodeMirror 6 (MIT) for colors, completion, errors and find and replace. It passes Bulwark's upload check | 2026-12-30 |
+| D-13 | The editor is our own, without Jodit or DOMPurify. It replaces D-8 and closes D-12. It edits the source as text, in frames where scripts are off | 2026-12-30 |
 | D-11 | Phase 1 is built without Jodit or DOMPurify, while Bulwark's maintainers are asked about the upload check that blocks them | 2026-12-30 |
 | D-2 | The preview opens by itself for designed drafts, with an option to turn it off | 2026-12-30 |
 | D-3 | MIT license. No code is copied from `bulwarkmail/plugins`, which is AGPL-3.0 | 2026-12-30 |
 | D-4 | Installed manually by the server's administrator. Bulwark's extension directory accepts the privileged tier only for encryption, microphone, camera or screen use | 2026-12-30 |
 | D-5 | Author in the manifest: Giovanny Manchola | 2026-12-30 |
 | D-10 | A user setting, off by default, makes **New message** open HTML Composer instead of Bulwark's editor | 2026-12-30 |
-| D-8 | Editor: Jodit (MIT), with DOMPurify as mandatory sanitization | 2026-12-30 |
+| D-8 | Replaced by D-13. Editor: Jodit (MIT), with DOMPurify as mandatory sanitization | 2026-12-30 |
 | D-9 | Only open source components that can be customized | 2026-12-30 |
 | D-7 | No templates: being able to build an HTML email is enough | 2026-12-30 |
 | D-6 | The editor has two modes, Visual (WYSIWYG) and HTML, over the same email | 2026-12-30 |
@@ -140,6 +140,4 @@ Follow the [installation guide](06-installation-guide.md). An uploaded plugin is
 
 ### Pending
 
-| # | Decision | Proposal |
-|---|---|---|
-| D-12 | How to ship the editor of phase 2, given the upload check | Depends on the answer from Bulwark's maintainers |
+None.

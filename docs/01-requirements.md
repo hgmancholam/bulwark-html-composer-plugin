@@ -17,13 +17,13 @@ The user writes designed business emails: logo, tables, buttons and colors. Draf
 | UC-3 | Fix a text or a link in the HTML and see the result instantly |
 | UC-4 | Create a new email from an `.html` file |
 | UC-5 | Keep writing ordinary emails in Bulwark's editor, without interruptions, unless the user turns on FR-33 |
-| UC-6 | Compose a designed email in visual mode, without writing code |
+| UC-6 | Fill in or adapt a designed email in visual mode, without writing code |
 | UC-7 | Switch from visual mode to HTML for fine-tuning, and back |
 | UC-8 | Click **New message** and write directly in HTML Composer instead of Bulwark's editor |
 
 ## 3. Out of scope
 
-- Free-form drag-and-drop canvas. Visual mode works on the document flow and with predesigned blocks.
+- Free-form drag-and-drop canvas. Visual mode changes an existing design; new structure is written or imported as HTML.
 - Templates.
 - Bulk sending, contact lists and campaigns.
 - Open or click statistics.
@@ -42,7 +42,7 @@ The user writes designed business emails: logo, tables, buttons and colors. Draf
    - **Send as is**
    - **Send me a test**
    - **Edit HTML**
-   - **Open in the normal editor**, with a warning that the design may be damaged
+   - **Use the traditional editor**, with a warning that the design may be damaged
    - **Close**, without changing anything
 
 ### 4.2 Send as is
@@ -100,7 +100,7 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | FR-22 | Insert images from the computer as `cid:`, with alternative text and width | P2 |
 | FR-23 | Save the draft without altering the written HTML | P2 |
 | FR-24 | Generate the plain text version and allow correcting it | P2 |
-| FR-25 | Warn before closing with unsaved changes | P2 |
+| FR-25 | Keep unsaved changes in the browser and offer them the next time. Bulwark does not let a page warn before it closes | P2 |
 | FR-27 | Check compatibility: poorly supported CSS, images without alternative text and messages with more than 100 KB of HTML, which Gmail may clip | P3 |
 
 ### Editor: Visual mode (WYSIWYG)
@@ -108,12 +108,12 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-40 | Write directly on the email, just as it will look | P2 |
-| FR-41 | Format: bold, italic, underline, font family and size, color, alignment, lists and links | P2 |
-| FR-42 | Insert blocks: heading, paragraph, button, image, table, divider, columns and signature | P2 |
-| FR-43 | Select a block to move, duplicate or delete it | P2 |
+| FR-41 | Format: bold, italic, underline and color. Font, size, alignment, lists and new links are P3 | P2 |
+| FR-42 | Insert blocks: heading, paragraph, button, image, table, divider, columns and signature | P3 |
+| FR-43 | Select a block to move, duplicate or delete it | P3 |
 | FR-44 | Edit buttons and images from a panel: text, link, colors, width and alternative text | P2 |
 | FR-45 | Change only what the user edits. The rest keeps its styles, comments and appearance | P2 |
-| FR-46 | Clean up content pasted from Word, Google Docs or web pages | P2 |
+| FR-46 | Paste only the text from Word, Google Docs or web pages | P2 |
 | FR-47 | Generate email-safe HTML: tables and inline styles | P2 |
 | FR-48 | If a part cannot be edited in visual mode, show it locked and offer HTML mode. Never delete it | P2 |
 
@@ -121,7 +121,7 @@ Priority: **P1** first release, **P2** second, **P3** later.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-50 | Edit the code with syntax highlighting, find and replace | P2 |
+| FR-50 | Edit the code with syntax highlighting, completion of tags and attributes, errors marked in place, find and replace, and a button that puts the code in order | P2 |
 | FR-51 | Show the preview alongside and update it while typing. On mobile, in two tabs | P2 |
 | FR-52 | Flag unclosed tags or other errors, without correcting the code on its own | P2 |
 | FR-53 | Locate in the code the element selected in the preview | P3 |
@@ -134,10 +134,10 @@ They apply when the user turns on FR-33.
 |---|---|---|
 | FR-60 | Open HTML Composer instead of Bulwark's editor when the user starts a blank new message. Replies, forwards, reopened drafts, "Edit as new" and `mailto:` links are not affected | P2 |
 | FR-61 | Offer a button to switch to Bulwark's editor while the message is still empty | P2 |
-| FR-62 | Suggest contacts while typing recipients | P2 |
-| FR-63 | Insert the signature of the chosen sender | P2 |
+| FR-62 | Suggest contacts while typing recipients | P3 |
+| FR-63 | Insert the signature of the chosen sender | P3 |
 | FR-64 | Attach files | P2 |
-| FR-65 | Save the draft automatically while writing | P2 |
+| FR-65 | Keep what is being written automatically (see FR-25). Saving in Drafts takes a click | P2 |
 | FR-66 | If the plugin is off or fails to start, open Bulwark's editor as usual | P2 |
 
 ### Settings
@@ -163,8 +163,8 @@ They apply when the user turns on FR-33.
 | NFR-08 | **Appearance:** uses Bulwark's controls and respects its light and dark themes. The email is always shown in its own colors |
 | NFR-09 | **Compatibility:** Bulwark 1.26.3 or later, on current versions of Chrome, Firefox and Safari |
 | NFR-10 | **Licenses:** all components, including their dependencies, are open source, with an OSI-approved license that allows commercial use and modification. No paid components, trial versions or third-party services are used. The build fails if a disallowed license gets in |
-| NFR-11 | **Editor:** Jodit, open source edition (`jodit` package, MIT), is used for the Visual and HTML modes. Jodit PRO is not used and no other editor is built |
-| NFR-12 | **Sanitization:** DOMPurify (`dompurify` package) is used. All HTML that has not passed through DOMPurify is considered dangerous and never reaches Jodit in Visual mode: drafts, imported files, pasted content and changes made in HTML mode |
+| NFR-11 | **Editor:** our own (D-13), with CodeMirror for the code (D-14). It edits the HTML source and never rebuilds it |
+| NFR-12 | **Untrusted HTML:** every email, imported file or pasted code is shown only in frames where no script can run and nothing loads from the network. Pasting in Visual mode keeps only the text |
 
 ## 7. Acceptance criteria for the first release
 
@@ -180,9 +180,9 @@ They apply when the user turns on FR-33.
 
 ## 8. Acceptance criteria for the editor
 
-1. A user composes in visual mode an email with a logo, two paragraphs, a button and a table, without seeing code, and sends it to themselves as a test.
+1. A user imports a design, changes its texts, a link, an image and a color in visual mode without seeing code, and sends it to themselves as a test.
 2. Switching from HTML to Visual and back, without editing anything, leaves the code identical: as long as there are no edits, the original is kept.
-3. Changing a word in visual mode modifies only that text. The editor may add `<tbody>` to tables, because it does not change the result.
+3. Changing a word in visual mode modifies only that text.
 4. A change made in one mode appears in the other, and undo works after switching modes.
 5. The received email matches what visual mode showed, except for differences inherent to the program reading it.
 6. An email with scripts opened in visual mode does not run them.

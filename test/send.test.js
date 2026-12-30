@@ -177,3 +177,17 @@ test('asks again when another tab sent it during the confirmation', async () => 
   expect(api.ui.confirm.mock.calls[1][0].message).toMatch(/^send.alreadySent/);
   expect(api.jmap.sendRaw).not.toHaveBeenCalled();
 });
+
+test('the copy in Sent gets the tags of the draft, and only them', async () => {
+  api.jmap.sendRaw.mockResolvedValue({ emailId: 's1', emailAccountId: 'a1' });
+  api.email.get = async () => ({ mailboxIds: folder, keywords: ['$label:red', '$draft'] });
+  api.email.updateKeywords = vi.fn(async () => true);
+  api.toast.warning = vi.fn();
+  expect(await send()).toBe('sent');
+  expect(api.email.updateKeywords).toHaveBeenCalledWith('s1', { '$label:red': true }, 'a1');
+  api.email.updateKeywords.mockRejectedValue(new Error('no'));
+  stored.clear();
+  folder = ['drafts'];
+  expect(await send()).toBe('sent');
+  expect(api.toast.warning).toHaveBeenCalledWith('send.tagsLost');
+});

@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { cleanUp, newDraft } from './mailbox.js';
 import { askFrames, composer, drafts, preview, previewFromList, row } from './webmail.js';
 
-const subjects = { design: 'Autumn offer', plain: 'Meeting notes', simple: 'Quick question', hostile: 'Hostile content', bcc: 'Newsletter' };
+const subjects = { design: 'Autumn offer', plain: 'Meeting notes', simple: 'Quick question', hostile: 'Hostile content' };
+
+test.afterEach(async ({ page }) => {
+  await page.close();
+  await cleanUp();
+});
 
 test('a designed draft opens in the preview', async ({ page }) => {
   await drafts(page);
@@ -19,14 +25,15 @@ test('a designed draft opens in the preview', async ({ page }) => {
   await page.waitForTimeout(500);
   await expect(email.getByText('See the offer')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(composer(page)).toHaveCount(0);
 });
 
 test('Bcc recipients are shown', async ({ page }) => {
+  const { subject } = await newDraft();
   await drafts(page);
-  await row(page, subjects.bcc).click();
+  await row(page, subject).click();
   const { frame } = await preview(page);
   await expect(frame.getByText('Carol Example <carol@example.org>')).toBeVisible();
 });
@@ -40,11 +47,11 @@ for (const name of ['plain', 'simple']) {
   });
 }
 
-test('the normal editor opens after the warning', async ({ page }) => {
+test('the traditional editor opens after the warning', async ({ page }) => {
   await drafts(page);
   await row(page, subjects.design).click();
   await preview(page);
-  await page.getByRole('button', { name: 'Open in the normal editor' }).click();
+  await page.getByRole('button', { name: 'Use the traditional editor' }).click();
   await page.getByRole('button', { name: 'Open anyway' }).click();
   await expect(composer(page)).toBeVisible();
 });
@@ -90,7 +97,7 @@ test('a phone shows the preview as a page', async ({ page }) => {
   const { frame, email } = await preview(page);
   await expect(email.getByText('See the offer')).toBeVisible();
   await page.screenshot({ path: '.local/phone.png' });
-  await frame.getByRole('button', { name: 'Open in the normal editor' }).click();
+  await frame.getByRole('button', { name: 'Use the traditional editor' }).click();
   await page.getByRole('button', { name: 'Open anyway' }).click();
   await page.waitForURL((url) => !url.pathname.includes('/apps/'));
   await page.waitForTimeout(3000);

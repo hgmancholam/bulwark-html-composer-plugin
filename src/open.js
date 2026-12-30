@@ -2,6 +2,8 @@ import { hasDesign } from './lib/detect.js';
 import { parseMessage } from './lib/message.js';
 
 export const PAGE = 'preview';
+export const EDITOR = 'editor';
+export const NORMAL_KEY = 'newNormally';
 const ALLOWED_KEY = 'openNormally';
 const ALLOWED_FOR = 2 * 60_000;
 // Bulwark runs the two hooks one right after the other.
@@ -20,13 +22,29 @@ const emailsOf = (list) => (list ?? []).map((entry) => entry.email).filter(Boole
  * The account a draft is in. Ids repeat across accounts, and drafts from a
  * shared folder arrive without theirs.
  */
-async function accountOf(api, emailId) {
+export async function accountOf(api, emailId) {
   try {
     return (await api.email.get(emailId))?.accountId;
   } catch {
     return undefined;
   }
 }
+
+export const pages = (t) => [{ id: EDITOR, title: t('edit.page'), icon: 'file-code' }];
+
+export const editDraft = (api, { emailId, accountId }) => api.ui.openPage(EDITOR, [emailId, accountId].filter(Boolean).join('/'));
+
+/** Opens Bulwark's editor for a new message, past `newMessages`. */
+export async function writeNormally(api) {
+  await api.storage.set(NORMAL_KEY, Date.now());
+  await api.compose.open({});
+}
+
+/** Shows a saved draft's preview over the page. Resolves to the button chosen, or null. */
+export const askPreview = (api, draft) => api.ui.openDialog({ title: api.i18n.t('preview.title'), slot: 'plugin-dialog', width: 960, fill: true, extraProps: { emailId: draft.emailId, accountId: draft.accountId } });
+
+/** Plugins cannot close their page; showing the draft in the mail leaves it. */
+export const showInMail = (api, { emailId, accountId }) => api.ui.openEmail({ id: emailId, ...(accountId && { accountId }) });
 
 /** Asks before Bulwark's editor opens a designed draft. */
 export function confirmNormalEditor(api) {
@@ -40,12 +58,13 @@ export function confirmNormalEditor(api) {
  */
 export async function openNormally(api, { emailId, accountId }) {
   await api.storage.set(ALLOWED_KEY, { emailId, at: Date.now() });
-  await api.ui.openEmail({ id: emailId, ...(accountId && { accountId }) });
+  await showInMail(api, { emailId, accountId });
   await api.toast.info(api.i18n.t('normal.again'));
 }
 
 export function createOpener(api) {
   let opened = null;
+  let editedAt = 0;
   // Drafts the user chose to edit in Bulwark's editor or that it already saved,
   // and composers already checked.
   const accepted = new Set();
@@ -55,12 +74,13 @@ export function createOpener(api) {
   async function showPreview(draft) {
     const { emailId, accountId } = draft;
     try {
-      const choice = await api.ui.openDialog({ title: api.i18n.t('preview.title'), slot: 'plugin-dialog', width: 960, fill: true, extraProps: draft });
+      const choice = await askPreview(api, draft);
+      if (choice === 'edit') await editDraft(api, draft);
       return choice === 'normal' && (await confirmNormalEditor(api));
     } catch (error) {
       if (error.code !== 'user_action_required') throw error;
       // On a phone a dialog needs a tap in the plugin first; a page does not.
-      await api.ui.setPages([{ id: PAGE, title: api.i18n.t('preview.title'), icon: 'eye' }]);
+      await api.ui.setPages([...pages(api.i18n.t), { id: PAGE, title: api.i18n.t('preview.title'), icon: 'eye' }]);
       if (!(await api.ui.openPage(PAGE, [emailId, accountId].filter(Boolean).join('/')))) throw new Error('The preview page did not open');
       return false;
     }
@@ -77,6 +97,7 @@ export function createOpener(api) {
     /** Notes a designed draft; this hook cannot stop the editor. */
     async onBeforeEditDraft(email) {
       opened = null;
+      editedAt = Date.now();
       if (!api.plugin.settings.autoPreview || !hasDesign(htmlOf(email))) return;
       if (await wasAllowed(email.id)) {
         accepted.add(email.id);
@@ -86,12 +107,22 @@ export function createOpener(api) {
     },
 
     /** Shows the preview instead of the editor for the draft just noted. */
-    async onBeforeCompose({ mode, to, subject }) {
+    async onBeforeCompose({ mode, to, cc, subject, body }) {
       const draft = opened;
+      const reopened = Date.now() - editedAt < DRAFT_FOR;
       opened = null;
+      editedAt = 0;
       // Bulwark leaves the subject empty when the draft has its "no subject" text.
       const same = draft && mode === 'new' && Date.now() - draft.at < DRAFT_FOR && (to ?? []).join() === draft.to && (!subject || subject === draft.subject);
-      if (!same) return;
+      if (!same) {
+        // Only a blank new message: reopened drafts and mailto: links also arrive as new.
+        const blank = mode === 'new' && !reopened && !to?.length && !cc?.length && !subject && !body;
+        if (!blank || !api.plugin.settings.newMessages) return;
+        const normal = await api.storage.get(NORMAL_KEY);
+        await api.storage.remove(NORMAL_KEY);
+        if (Date.now() - normal < DRAFT_FOR || !(await api.ui.openPage(EDITOR))) return;
+        return false;
+      }
       const { emailId, accountId } = draft;
       let late = false;
       let timer;
@@ -152,9 +183,10 @@ export function createOpener(api) {
     },
 
     async onAction({ surface, actionId, context }) {
-      if (surface !== 'message-row-actions' || actionId !== 'preview') return;
+      if (surface !== 'message-row-actions') return;
       const draft = { emailId: context.emailId, accountId: context.accountId ?? (await accountOf(api, context.emailId)) };
-      if (await showPreview(draft)) await openNormally(api, draft);
+      if (actionId === 'edit') await editDraft(api, draft);
+      else if (await showPreview(draft)) await openNormally(api, draft);
     },
   };
 }

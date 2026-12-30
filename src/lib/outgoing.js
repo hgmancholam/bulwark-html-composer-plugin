@@ -41,6 +41,9 @@ export function checkHeaders(raw) {
 
 const nameOf = (field) => field.slice(0, field.indexOf(':')).trim().toLowerCase();
 
+/** Each header field, with its line breaks. */
+export const headerFields = (raw) => split(raw).fields.map((line) => ({ name: nameOf(line), line }));
+
 /** Puts the field where the old one was, or at the end; `null` removes it. */
 function set(fields, name, line) {
   const key = name.toLowerCase();

@@ -6,6 +6,7 @@ export function parseMessage(raw) {
 }
 
 const ADDRESS = /^[^\s@<>,;:"]+@[^\s@<>,;:"]+$/;
+export const isAddress = (text) => ADDRESS.test(text ?? '');
 
 /**
  * Everyone in To, Cc and Bcc (or only in `fields`), once each. `invalid` lists the entries without
@@ -17,7 +18,7 @@ export function recipientsOf(message, fields = ['to', 'cc', 'bcc']) {
   for (const { key, value } of message.headers) {
     if (!fields.includes(key)) continue;
     for (const { name, address } of addressParser(value, { flatten: true })) {
-      if (ADDRESS.test(address)) addresses.set(address.toLowerCase(), address);
+      if (isAddress(address)) addresses.set(address.toLowerCase(), address);
       else invalid.push(address || name);
     }
   }

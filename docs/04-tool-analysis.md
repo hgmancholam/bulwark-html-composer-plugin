@@ -2,6 +2,8 @@
 
 2026-12-30
 
+> **Not followed (D-13).** Bulwark's upload check refuses Jodit and DOMPurify, so the plugin has its own editor. This analysis is kept as a record.
+
 ## Conclusion
 
 Use **Jodit** as the editor: it already includes the Visual and HTML modes with a button to switch. This avoids building our own editor.

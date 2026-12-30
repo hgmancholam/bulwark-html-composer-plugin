@@ -17,6 +17,7 @@ await build({
   entryPoints: ['src/index.js'],
   outfile: 'dist/index.js',
   bundle: true,
+  minify: true,
   format: 'cjs',
   platform: 'neutral',
   mainFields: ['module', 'main'],

@@ -13,7 +13,7 @@ function decodeCid(ref) {
   }
 }
 
-function toDataUrl({ mimeType, content }) {
+export function toDataUrl({ mimeType, content }) {
   const bytes = new Uint8Array(content);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -26,7 +26,7 @@ const DOCTYPE = /^\s*<!doctype[^>]*>/i;
 const SELF_TARGET = /([\s/"'])target(\s{0,9}=\s{0,9}(?:["']?_self|""|''))/gi;
 // The policy does not cover preconnect and dns-prefetch.
 const LINK_ELEMENT = /<link\b[^>]*>?/gi;
-const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
+export const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
 
 /**
  * The document for the preview's `sandbox=""` iframe. Links aim at a new

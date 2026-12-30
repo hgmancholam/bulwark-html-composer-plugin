@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createOpener, openNormally } from '../src/open.js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createOpener, openNormally, writeNormally } from '../src/open.js';
 
 const draft = (html, extra) => ({
   id: 'd1', subject: 'Offer', to: [{ name: 'Bob', email: 'bob@example.org' }],
@@ -167,4 +167,46 @@ test('a shared draft without its account is looked up', async () => {
   await save();
   expect(api.email.getRaw).toHaveBeenCalledWith('d1', 's1');
   expect(api.jmap.importRaw.mock.calls[0][2].accountId).toBe('s1');
+});
+
+describe('new messages', () => {
+  const blank = { mode: 'new', to: [], cc: [], subject: '', body: '' };
+  beforeEach(() => {
+    api.plugin.settings.newMessages = true;
+    api.compose = { open: vi.fn(async () => {}) };
+  });
+
+  test('a blank one opens HTML Composer', async () => {
+    expect(await opener.onBeforeCompose(blank)).toBe(false);
+    expect(api.ui.openPage).toHaveBeenCalledWith('editor');
+  });
+
+  test.each([['a reply', { mode: 'reply' }], ['a recipient', { to: ['a@example.org'] }], ['a copy', { cc: ['a@example.org'] }], ['a subject', { subject: 'x' }], ['a body', { body: 'x' }]])('%s opens Bulwark\'s editor', async (_, more) => {
+    expect(await opener.onBeforeCompose({ ...blank, ...more })).toBeUndefined();
+    expect(api.ui.openPage).not.toHaveBeenCalled();
+  });
+
+  test('so do an empty reopened draft, the setting off, and a page that does not open', async () => {
+    expect(await open(draft('', { to: [], subject: '' }), blank)).toBeUndefined();
+    api.plugin.settings.newMessages = false;
+    expect(await opener.onBeforeCompose(blank)).toBeUndefined();
+    api.plugin.settings.newMessages = true;
+    api.ui.openPage.mockResolvedValue(false);
+    expect(await opener.onBeforeCompose(blank)).toBeUndefined();
+  });
+
+  test('the user can go to Bulwark\'s editor once', async () => {
+    await writeNormally(api);
+    expect(api.compose.open).toHaveBeenCalled();
+    expect(await opener.onBeforeCompose(blank)).toBeUndefined();
+    expect(await opener.onBeforeCompose(blank)).toBe(false);
+  });
+});
+
+test('Edit in the preview and in the list opens the editor', async () => {
+  answer = async () => 'edit';
+  expect(await open()).toBe(false);
+  await opener.onAction({ surface: 'message-row-actions', actionId: 'edit', context: { emailId: 'd2', accountId: 'a2' } });
+  expect(api.ui.openPage.mock.calls).toEqual([['editor', 'd1/own'], ['editor', 'd2/a2']]);
+  expect(api.ui.confirm).not.toHaveBeenCalled();
 });
