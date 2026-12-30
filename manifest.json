@@ -87,7 +87,11 @@
       "test.confirm": "Send test",
       "test.sent": "Test sent to {to}",
       "test.unknownTitle": "The test may have been sent",
-      "test.unknown": "The connection failed before the server answered. Check your inbox. The draft did not change."
+      "test.unknown": "The connection failed before the server answered. Check your inbox. The draft did not change.",
+      "send.oneSender": "The email must have exactly one valid sender address.",
+      "send.tooMany": "The email has too many recipients to show them all for confirmation.",
+      "send.partly": "The email did not reach everyone",
+      "send.refused": "It was sent to the others, but the server refused these recipients:"
     },
     "es": {
       "plugin.description": "Previsualiza correos HTML con diseño y envíalos tal como se guardaron.",
@@ -148,7 +152,11 @@
       "test.confirm": "Enviar prueba",
       "test.sent": "Prueba enviada a {to}",
       "test.unknownTitle": "Es posible que la prueba se haya enviado",
-      "test.unknown": "La conexión falló antes de que el servidor respondiera. Revisa tu bandeja de entrada. El borrador no cambió."
+      "test.unknown": "La conexión falló antes de que el servidor respondiera. Revisa tu bandeja de entrada. El borrador no cambió.",
+      "send.oneSender": "El correo debe tener exactamente una dirección de remitente válida.",
+      "send.tooMany": "El correo tiene demasiados destinatarios para mostrarlos todos en la confirmación.",
+      "send.partly": "El correo no llegó a todos",
+      "send.refused": "Se envió a los demás, pero el servidor rechazó a estos destinatarios:"
     }
   }
 }

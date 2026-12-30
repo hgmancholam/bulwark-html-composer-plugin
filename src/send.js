@@ -1,5 +1,5 @@
 import { recipientsOf } from './lib/message.js';
-import { prepareSend, prepareTest } from './lib/outgoing.js';
+import { checkHeaders, prepareSend, prepareTest } from './lib/outgoing.js';
 
 // What is known about a draft's sending, kept in the browser: only the state
 // and the time. It outlives a closed tab, so a second send always asks first.
@@ -46,6 +46,28 @@ async function stop(api, text) {
 
 const identityOf = async (api, sender) => (await api.user.getIdentities()).find(({ email }) => email.toLowerCase() === sender.toLowerCase());
 
+/** The only address in From; several, or none, give undefined. */
+function senderOf(message) {
+  const { addresses, invalid } = recipientsOf(message, ['from']);
+  return addresses.length === 1 && invalid.length === 0 ? addresses[0] : undefined;
+}
+
+// Bulwark cuts longer lines, and lines after the 100th, without saying so.
+const MAX_LINE = 480;
+const MAX_LINES = 100;
+
+/** `Label (n): a, b, c` in as many lines as it takes to show every address. */
+function addressLines(label, addresses) {
+  if (addresses.length === 0) return [];
+  const lines = [`${label} (${addresses.length}): ${addresses[0]}`];
+  for (const address of addresses.slice(1)) {
+    const last = lines.length - 1;
+    if (lines[last].length + address.length + 2 > MAX_LINE) lines.push(address);
+    else lines[last] += `, ${address}`;
+  }
+  return lines;
+}
+
 const noIdentity = (api, sender) => stop(api, api.i18n.t('send.noIdentity', { sender: sender || api.i18n.t('preview.none') }));
 
 /**
@@ -54,8 +76,10 @@ const noIdentity = (api, sender) => stop(api, api.i18n.t('send.noIdentity', { se
  */
 export async function sendTest(api, draft, { raw, message }) {
   const t = api.i18n.t;
-  const sender = message.from?.address ?? '';
+  const sender = senderOf(message);
+  if (!sender) return stop(api, t('send.oneSender'));
   try {
+    checkHeaders(raw);
     const identity = await identityOf(api, sender);
     if (!identity) return noIdentity(api, sender);
     const to = identity.email;
@@ -84,10 +108,12 @@ export async function sendAsIs(api, draft, { raw, message }) {
   if (invalid.length > 0) return stop(api, t('send.invalid', { list: invalid.join(', ') }));
   if (addresses.length === 0) return stop(api, t('send.noRecipients'));
 
-  const sender = message.from?.address ?? '';
+  const sender = senderOf(message);
+  if (!sender) return stop(api, t('send.oneSender'));
   let identity;
   let earlier;
   try {
+    checkHeaders(raw);
     identity = await identityOf(api, sender);
     earlier = await api.storage.get(keyOf(draft));
   } catch (error) {
@@ -95,29 +121,40 @@ export async function sendAsIs(api, draft, { raw, message }) {
   }
   if (!identity) return noIdentity(api, sender);
 
-  const line = (key) => {
-    const list = recipientsOf(message, [key]).addresses;
-    return list.length > 0 && `${t(`preview.${key}`)} (${list.length}): ${list.join(', ')}`;
-  };
-  const confirmed = await api.ui.confirm({
-    title: t(earlier ? 'send.againTitle' : 'send.title'),
-    message: earlier ? t(earlier.state === 'sent' ? 'send.alreadySent' : 'send.maybeSent', { date: new Date(earlier.at).toLocaleString(api.i18n.locale) }) : undefined,
-    items: [`${t('preview.from')}: ${sender}`, line('to'), line('cc'), line('bcc'), `${t('preview.subject')}: ${message.subject || t('preview.noSubject')}`].filter(Boolean),
-    detail: t('send.noUndo'),
-    confirmLabel: t(earlier ? 'send.again' : 'send.confirm'),
-    cancelLabel: t('normal.cancel'),
-  });
-  if (!confirmed) return 'stopped';
+  const items = [
+    `${t('preview.from')}: ${sender}`,
+    ...['to', 'cc', 'bcc'].flatMap((key) => addressLines(t(`preview.${key}`), recipientsOf(message, [key]).addresses)),
+    `${t('preview.subject')}: ${message.subject || t('preview.noSubject')}`,
+  ];
+  if (items.length > MAX_LINES || items.some((item, i) => item.length > 500 && i < items.length - 1)) return stop(api, t('send.tooMany'));
 
   let bytes;
-  try {
-    // Read last, so nothing can change between the check and the send.
-    const current = await api.email.getRaw(draft.emailId, draft.accountId);
-    if (!sameBytes(current, raw)) return 'changed';
-    bytes = prepareSend(current, { now: new Date(), messageId: await messageIdFor(current, sender) });
-    await api.storage.set(keyOf(draft), { state: 'sending', at: Date.now() });
-  } catch (error) {
-    return stop(api, `${t('send.unreadable')} ${error.message}`);
+  for (;;) {
+    const confirmed = await api.ui.confirm({
+      title: t(earlier ? 'send.againTitle' : 'send.title'),
+      message: earlier ? t(earlier.state === 'sent' ? 'send.alreadySent' : 'send.maybeSent', { date: new Date(earlier.at).toLocaleString(api.i18n.locale) }) : undefined,
+      items,
+      detail: t('send.noUndo'),
+      confirmLabel: t(earlier ? 'send.again' : 'send.confirm'),
+      cancelLabel: t('normal.cancel'),
+    });
+    if (!confirmed) return 'stopped';
+    try {
+      // Read last, so nothing can change between the check and the send.
+      const current = await api.email.getRaw(draft.emailId, draft.accountId);
+      if (!sameBytes(current, raw)) return 'changed';
+      bytes = prepareSend(current, { now: new Date(), messageId: await messageIdFor(current, sender) });
+      const latest = await api.storage.get(keyOf(draft));
+      if (latest?.at !== earlier?.at || latest?.state !== earlier?.state) {
+        // Another tab sent it while this confirmation was open: ask again.
+        earlier = latest;
+        continue;
+      }
+      await api.storage.set(keyOf(draft), { state: 'sending', at: Date.now() });
+      break;
+    } catch (error) {
+      return stop(api, `${t('send.unreadable')} ${error.message}`);
+    }
   }
 
   let result;
@@ -135,7 +172,10 @@ export async function sendAsIs(api, draft, { raw, message }) {
 
   // From here the email is out: nothing below may say otherwise.
   await api.storage.set(keyOf(draft), { state: 'sent', at: Date.now() }).catch(() => {});
-  if (await moveToTrash(api, draft, draft.accountId ?? result?.emailAccountId)) api.toast.success(t('send.sent'));
-  else await api.ui.alert({ title: t('send.sent'), message: t('send.draftKept') });
+  const moved = await moveToTrash(api, draft, draft.accountId ?? result?.emailAccountId);
+  const refused = (result?.rejectedRecipients ?? []).map(({ email, smtpReply }) => (smtpReply ? `${email}: ${smtpReply}` : email));
+  if (refused.length > 0) await api.ui.alert({ title: t('send.partly'), message: [t('send.refused'), ...refused].join('\n') });
+  if (!moved) await api.ui.alert({ title: t('send.sent'), message: t('send.draftKept') });
+  if (moved && refused.length === 0) api.toast.success(t('send.sent'));
   return 'sent';
 }

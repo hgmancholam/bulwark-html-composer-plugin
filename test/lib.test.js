@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { hasDesign } from '../src/lib/detect.js';
 import { forDisplay, previewDocument } from '../src/lib/display.js';
 import { parseMessage, recipientsOf } from '../src/lib/message.js';
-import { prepareSend, prepareTest } from '../src/lib/outgoing.js';
+import { checkHeaders, prepareSend, prepareTest } from '../src/lib/outgoing.js';
 
 const names = readdirSync('test/fixtures').map((file) => file.replace('.eml', ''));
 const load = (name) => new Uint8Array(readFileSync(`test/fixtures/${name}.eml`));
@@ -48,6 +48,11 @@ describe('design detection', () => {
     const start = performance.now();
     hasDesign('<p>plain <b>text</b></p>'.repeat(45_000));
     hasDesign('<table border="1"><tr><td>1</td></tr></table>'.repeat(23_000));
+    for (const text of ['<'.repeat(60_000), '<!--'.repeat(20_000), `<a =${' '.repeat(60_000)}`, '<table '.repeat(20_000), '<a style='.repeat(20_000)]) {
+      hasDesign(text);
+      forDisplay({ html: text });
+      previewDocument(text);
+    }
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
@@ -90,7 +95,16 @@ describe('display copy', () => {
   test('the preview document keeps the doctype first and sends links nowhere', () => {
     const doc = previewDocument('<!doctype html>\n<html><a href="https://example.com" target="_self" title="t">x</a></html>');
     expect(doc).toMatch(/^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]+"><base target="_blank">\n<html>/);
-    expect(doc).toContain('<a href="https://example.com" title="t">');
+    expect(doc).toContain('data-target="_self"');
+  });
+
+  test.each(['<a title=">" target="_self" href="x">', '<a/target=_self href=x>', '<a href="x"target=\'_self\'>'])('neutralizes the target in %s', (html) => {
+    expect(previewDocument(html)).not.toMatch(/[\s/"']target\s*=\s*["']?_self/);
+  });
+
+  test('drops link elements, which could open connections', () => {
+    expect(previewDocument('<link rel="preconnect" href="https://t.example"><p>x</p><link title="<" href=//t.example')).not.toMatch(/<link|t\.example/);
+    expect(previewDocument('<p>the target = 5</p>')).toContain('<p>the target = 5</p>');
   });
 
   test('a link is not a remote image', () => {
@@ -133,6 +147,15 @@ describe('outgoing bytes', () => {
     const sent = prepareSend(raw, options);
     expect(latin1(sent)).toBe('Subject: \xe9\xff\nMessage-ID: <a@b>\nDate: Wed, 30 Dec 2026 13:05:00 +0000\n\n\x80\x00\r\xff');
   });
+
+  test('removes Resent-Bcc', () => {
+    expect(latin1(prepareSend(bytes('Resent-Bcc: x@example.org\r\n\r\nx'), options))).not.toContain('Resent-Bcc');
+  });
+
+  test.each(['Cc : c@example.org', 'Bcc : c@example.org', 'no colon\r\nBcc: c@example.org', 'To: a@example.org\r\n \r\nBcc: body'])('refuses the header %j', (line) => {
+    expect(() => checkHeaders(bytes(`Subject: x\r\n${line}\r\n\r\nbody`))).toThrow();
+  });
+  test.each(names)('%s has sound headers', (name) => expect(() => checkHeaders(load(name))).not.toThrow());
 
   test('refuses a message without an end of headers', () => {
     expect(() => prepareSend(bytes('Subject: x\r\n'), options)).toThrow();

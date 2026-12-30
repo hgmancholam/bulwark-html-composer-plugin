@@ -1,7 +1,7 @@
-const COMMENT = /<!--[\s\S]*?-->/g;
+const COMMENT = /<!--(?:[\s\S]*?-->|[\s\S]*$)/g;
 // A cid: reference as an attribute value or inside url(), never in plain text.
-const CID_REF = /((?:=\s*|url\(\s*)(?:["']|&quot;|&#39;)?\s*)cid:((?:(?!&quot;|&#39;)[^"'\s)>])+)/gi;
-const REMOTE_RESOURCE = /(?:\s(?:src|srcset|background|poster)\s*=\s*["']?|url\(\s*(?:["']|&quot;|&#39;)?)\s*(?:https?:)?\/\//i;
+const CID_REF = /((?:=|url\()\s{0,9}(?:["']|&quot;|&#39;)?\s{0,9})cid:((?:(?!&quot;|&#39;)[^"'\s)>])+)/gi;
+const REMOTE_RESOURCE = /(?:\s(?:src|srcset|background|poster)\s{0,9}=\s{0,9}["']?|url\(\s{0,9}(?:["']|&quot;|&#39;)?)\s{0,9}(?:https?:)?\/\//i;
 const VARIABLE = /\{\{\s*[^{}\s][^{}]{0,100}\}\}/g;
 
 function decodeCid(ref) {
@@ -22,7 +22,10 @@ function toDataUrl({ mimeType, content }) {
 }
 
 const DOCTYPE = /^\s*<!doctype[^>]*>/i;
-const LINK_TARGET = /(<(?:a|area|form)\b[^>]*?)\starget\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+// Other targets already lead to a window the sandbox refuses.
+const SELF_TARGET = /([\s/"'])target(\s{0,9}=\s{0,9}(?:["']?_self|""|''))/gi;
+// The policy does not cover preconnect and dns-prefetch.
+const LINK_ELEMENT = /<link\b[^>]*>?/gi;
 const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
 
 /**
@@ -31,7 +34,7 @@ const POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; fo
  */
 export function previewDocument(html) {
   const doctype = html.match(DOCTYPE)?.[0] ?? '';
-  const rest = html.slice(doctype.length).replace(LINK_TARGET, '$1');
+  const rest = html.slice(doctype.length).replace(LINK_ELEMENT, '').replace(SELF_TARGET, '$1data-target$2');
   return `${doctype}<meta http-equiv="Content-Security-Policy" content="${POLICY}"><base target="_blank">${rest}`;
 }
 

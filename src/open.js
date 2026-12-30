@@ -16,6 +16,18 @@ const htmlOf = (email) =>
     .join('');
 const emailsOf = (list) => (list ?? []).map((entry) => entry.email).filter(Boolean).join();
 
+/**
+ * The account a draft is in. Ids repeat across accounts, and drafts from a
+ * shared folder arrive without theirs.
+ */
+async function accountOf(api, emailId) {
+  try {
+    return (await api.email.get(emailId))?.accountId;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Asks before Bulwark's editor opens a designed draft. */
 export function confirmNormalEditor(api) {
   const t = api.i18n.t;
@@ -34,7 +46,8 @@ export async function openNormally(api, { emailId, accountId }) {
 
 export function createOpener(api) {
   let opened = null;
-  // Drafts the user chose to edit in Bulwark's editor, and composers already checked.
+  // Drafts the user chose to edit in Bulwark's editor or that it already saved,
+  // and composers already checked.
   const accepted = new Set();
   const checked = new Set();
 
@@ -69,7 +82,7 @@ export function createOpener(api) {
         accepted.add(email.id);
         return;
       }
-      opened = { emailId: email.id, accountId: email.sourceAccountId, to: emailsOf(email.to), subject: email.subject ?? '', at: Date.now() };
+      opened = { emailId: email.id, accountId: email.sourceAccountId ?? (await accountOf(api, email.id)), to: emailsOf(email.to), subject: email.subject ?? '', at: Date.now() };
     },
 
     /** Shows the preview instead of the editor for the draft just noted. */
@@ -110,17 +123,20 @@ export function createOpener(api) {
       if (checked.has(composerId)) return;
       checked.add(composerId);
       if (!draftId || accepted.has(draftId) || !api.plugin.settings.autoPreview) return;
+      let accountId;
       let raw;
       try {
-        raw = await api.email.getRaw(draftId);
+        accountId = await accountOf(api, draftId);
+        raw = await api.email.getRaw(draftId, accountId);
         if (!hasDesign((await parseMessage(raw)).html)) return;
       } catch (error) {
         // It may be an ordinary draft: skipping its saves could lose text.
+        checked.delete(composerId);
         api.log.warn(`Could not check draft ${draftId}: ${error.message}`);
         return;
       }
       try {
-        await api.jmap.importRaw(raw, ['drafts'], { keywords: { $draft: true, $seen: true } });
+        await api.jmap.importRaw(raw, ['drafts'], { keywords: { $draft: true, $seen: true }, accountId });
       } catch (error) {
         checked.delete(composerId);
         api.toast.error(api.i18n.t('copy.failed', { reason: error.message }));
@@ -130,9 +146,14 @@ export function createOpener(api) {
       api.ui.alert({ title: api.i18n.t('copy.title'), message: api.i18n.t('copy.message') }).catch(() => {});
     },
 
+    /** What Bulwark's editor saved is not an original to keep. */
+    onDraftAutoSave({ draftId }) {
+      accepted.add(draftId);
+    },
+
     async onAction({ surface, actionId, context }) {
       if (surface !== 'message-row-actions' || actionId !== 'preview') return;
-      const draft = { emailId: context.emailId, accountId: context.accountId };
+      const draft = { emailId: context.emailId, accountId: context.accountId ?? (await accountOf(api, context.emailId)) };
       if (await showPreview(draft)) await openNormally(api, draft);
     },
   };

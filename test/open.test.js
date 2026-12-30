@@ -20,7 +20,7 @@ beforeEach(() => {
     storage: { get: async (key) => stored.get(key) ?? null, set: async (key, value) => void stored.set(key, value), remove: async (key) => void stored.delete(key) },
     toast: { info: vi.fn(), error: vi.fn() },
     log: { warn: vi.fn() },
-    email: { getRaw: vi.fn(async () => source(DESIGN)) },
+    email: { get: vi.fn(async () => ({ accountId: 'own' })), getRaw: vi.fn(async () => source(DESIGN)) },
     jmap: { importRaw: vi.fn(async () => 'copy') },
     ui: { openDialog: vi.fn((options) => answer(options)), confirm: vi.fn(async () => true), alert: vi.fn(async () => {}), setPages: vi.fn(), openPage: vi.fn(async () => true), openEmail: vi.fn() },
   };
@@ -76,7 +76,7 @@ test('stops holding the editor before Bulwark opens it by itself', async () => {
   expect(await held).toBe(false);
   choose('normal');
   await vi.advanceTimersByTimeAsync(0);
-  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd1' });
+  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd1', accountId: 'own' });
 });
 
 test('a phone gets a page', async () => {
@@ -103,7 +103,7 @@ test('openNormally lets one opening of that draft through', async () => {
 test('the list action previews the message', async () => {
   answer = async () => 'normal';
   await opener.onAction({ surface: 'message-row-actions', actionId: 'preview', context: { emailId: 'd9' } });
-  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd9' });
+  expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd9', accountId: 'own' });
 });
 
 const save = (composerId = 'c1', draftId = 'd1') => opener.onBeforeDraftAutoSave({ composerId, draftId, htmlBody: 'changed' });
@@ -125,13 +125,11 @@ test('does not replace the original when it cannot be copied, and tries again', 
   expect(api.jmap.importRaw).toHaveBeenCalledTimes(2);
 });
 
-test('makes no copy of new messages, ordinary drafts or unreadable ones', async () => {
+test('makes no copy of new messages or ordinary drafts', async () => {
   await opener.onBeforeDraftAutoSave({ composerId: 'new' });
   await save('new', 'd1');
   api.email.getRaw.mockResolvedValueOnce(source('<p>Hello</p>'));
   await save('plain');
-  api.email.getRaw.mockRejectedValueOnce(new Error('other account'));
-  expect(await save('unreadable')).toBeUndefined();
   api.plugin.settings.autoPreview = false;
   await save('off');
   expect(api.jmap.importRaw).not.toHaveBeenCalled();
@@ -146,4 +144,27 @@ test('makes no copy when the user chose the normal editor', async () => {
   await open(draft(DESIGN, { id: 'd2' }));
   await save('c2', 'd2');
   expect(api.jmap.importRaw).not.toHaveBeenCalled();
+});
+
+test('a failed check does not block the save, and is repeated', async () => {
+  api.email.getRaw.mockRejectedValueOnce(new Error('offline'));
+  expect(await save()).toBeUndefined();
+  expect(await save()).toBeUndefined();
+  expect(api.jmap.importRaw).toHaveBeenCalledTimes(1);
+});
+
+test('a version saved by the editor is not copied when it is continued', async () => {
+  await save('c1', 'd1');
+  opener.onDraftAutoSave({ draftId: 'd2' });
+  await save('c2', 'd2');
+  expect(api.jmap.importRaw).toHaveBeenCalledTimes(1);
+});
+
+test('a shared draft without its account is looked up', async () => {
+  api.email.get.mockResolvedValue({ accountId: 's1' });
+  await open();
+  expect(api.ui.openDialog.mock.calls[0][0].extraProps).toEqual({ emailId: 'd1', accountId: 's1' });
+  await save();
+  expect(api.email.getRaw).toHaveBeenCalledWith('d1', 's1');
+  expect(api.jmap.importRaw.mock.calls[0][2].accountId).toBe('s1');
 });

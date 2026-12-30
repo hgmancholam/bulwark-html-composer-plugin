@@ -84,6 +84,9 @@ function Message({ message, shown }) {
 function useDraft(draft, onSent) {
   const loaded = useMessage(draft.emailId, draft.accountId);
   const sending = useRef(false);
+  // Bulwark replaces the dialog's callbacks on every click and drops the old ones.
+  const latestOnSent = useRef(onSent);
+  latestOnSent.current = onSent;
   const [busy, setBusy] = useState(false);
   const run = async (action) => {
     // A second click can arrive before the button is drawn as busy.
@@ -92,7 +95,7 @@ function useDraft(draft, onSent) {
     setBusy(true);
     try {
       const outcome = await action(api, draft, loaded);
-      if (outcome === 'sent') return onSent();
+      if (outcome === 'sent') return latestOnSent.current();
       if (outcome === 'changed') {
         api.toast.warning(t('send.changed'));
         loaded.retry();

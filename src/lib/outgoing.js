@@ -30,6 +30,15 @@ function join(fields, rest) {
   return out;
 }
 
+/**
+ * Throws when a header line could mean one thing to this code and another to
+ * the parser or the mail server, so nobody is missed or revealed.
+ */
+export function checkHeaders(raw) {
+  const { fields } = split(raw);
+  if (!fields.every((field) => /^[!-9;-~]+:/.test(field) && !/\n[ \t]+\r?\n/.test(field))) throw new Error('Malformed header line');
+}
+
 const nameOf = (field) => field.slice(0, field.indexOf(':')).trim().toLowerCase();
 
 /** Puts the field where the old one was, or at the end; `null` removes it. */
@@ -47,6 +56,7 @@ const dateLine = (now, eol) => `Date: ${now.toUTCString().replace('GMT', '+0000'
 export function prepareSend(raw, { now, messageId }) {
   let { fields, eol, rest } = split(raw);
   fields = set(fields, 'Bcc', null);
+  fields = set(fields, 'Resent-Bcc', null);
   fields = set(fields, 'Date', dateLine(now, eol));
   if (!fields.some((field) => nameOf(field) === 'message-id')) fields.push(`Message-ID: <${messageId}>${eol}`);
   return join(fields, rest);
@@ -65,6 +75,7 @@ export function prepareTest(raw, { now, messageId, to }) {
   fields = set(fields, 'To', `To: ${to}${eol}`);
   fields = set(fields, 'Cc', null);
   fields = set(fields, 'Bcc', null);
+  fields = set(fields, 'Resent-Bcc', null);
   fields = set(fields, 'Date', dateLine(now, eol));
   fields = set(fields, 'Message-ID', `Message-ID: <${messageId}>${eol}`);
   return join(fields, rest);

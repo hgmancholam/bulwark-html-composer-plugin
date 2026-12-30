@@ -57,6 +57,8 @@ test.each([
   ['no recipients', 'From: alice@example.org\r\n\r\nx'],
   ['an invalid recipient', 'From: alice@example.org\r\nTo: bob@example.org, broken\r\n\r\nx'],
   ['a sender that is not the user', 'From: eve@example.org\r\nTo: bob@example.org\r\n\r\nx'],
+  ['two senders', 'From: alice@example.org, eve@example.org\r\nTo: bob@example.org\r\n\r\nx'],
+  ['a malformed header', 'From: alice@example.org\r\nTo: bob@example.org\r\nCc : carol@example.org\r\n\r\nx'],
   ['no sender', 'To: bob@example.org\r\n\r\nx'],
 ])('refuses %s', async (_, source) => {
   current = new TextEncoder().encode(source).buffer;
@@ -148,4 +150,30 @@ test('a failed test says whether it may have gone out', async () => {
   api.jmap.submitRaw.mockRejectedValueOnce(Object.assign(new Error('lost'), { code: 'send_unconfirmed' }));
   await sendMeTest();
   expect(api.ui.alert.mock.calls.map(([options]) => options.title)).toEqual(['send.notSent', 'test.unknownTitle']);
+});
+
+test('says who was refused when the server accepts only some', async () => {
+  api.jmap.sendRaw.mockResolvedValue({ emailAccountId: 'a1', rejectedRecipients: [{ email: 'carol@example.org', smtpReply: '550 no such user' }] });
+  expect(await send()).toBe('sent');
+  expect(api.ui.alert.mock.calls[0][0]).toEqual({ title: 'send.partly', message: 'send.refused\ncarol@example.org: 550 no such user' });
+  expect(api.toast.success).not.toHaveBeenCalled();
+});
+
+test('the confirmation shows every recipient within Bulwark\'s limits', async () => {
+  const everyone = Array.from({ length: 60 }, (_, i) => `person${i}.surname@example.org`);
+  current = new TextEncoder().encode(`From: alice@example.org\r\nTo: ${everyone.join(',\r\n ')}\r\n\r\nx`).buffer;
+  await send();
+  const { items } = api.ui.confirm.mock.calls[0][0];
+  expect(items.every((item) => item.length <= 500)).toBe(true);
+  for (const address of everyone) expect(items.join(' ')).toContain(address);
+});
+
+test('asks again when another tab sent it during the confirmation', async () => {
+  api.ui.confirm.mockImplementationOnce(async () => {
+    stored.set('send::d1', { state: 'sent', at: 5 });
+    return true;
+  }).mockResolvedValueOnce(false);
+  expect(await send()).toBe('stopped');
+  expect(api.ui.confirm.mock.calls[1][0].message).toMatch(/^send.alreadySent/);
+  expect(api.jmap.sendRaw).not.toHaveBeenCalled();
 });
