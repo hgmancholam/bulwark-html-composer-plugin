@@ -1,5 +1,5 @@
 import api from '@plugin-host';
-import { Alert, Button, Chip, EmptyState, ErrorState, Field, FileButton, Input, Loading, Menu, Row, Segmented, Select, Text, Textarea, ToolbarButton } from '@plugin-host/ui';
+import { Alert, Button, Chip, DateField, EmptyState, ErrorState, Field, FileButton, Icon, Input, Loading, Menu, Row, Segmented, Select, Text, Textarea, TimeField, ToolbarButton } from '@plugin-host/ui';
 import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { decode, newDoc, newestOf, openDraft, ownText, saveDraft } from '../edit.js';
 import { forDisplay, previewDocument, toDataUrl } from '../lib/display.js';
@@ -7,6 +7,7 @@ import { splitPeople, writePeople } from '../lib/build.js';
 import { parseMessage } from '../lib/message.js';
 import { BLOCKS, changeBlock, dropBlock, imageBlock, insertBlock, moveBlock } from '../lib/blocks.js';
 import { format } from '../lib/format.js';
+import { scheduleTimes } from '../lib/schedule.js';
 import { lineOf, scan, toText, unreachableImages } from '../lib/source.js';
 import { dropUnsaved, findUnsaved, keepUnsaved } from '../lib/unsaved.js';
 import { createVisual, isSafeLink, VISUAL_FRAME } from '../lib/visual.js';
@@ -162,10 +163,69 @@ const DRAWINGS = {
 // The trash buttons look like the one in Bulwark's editor.
 const STYLES = `.hc-danger{display:flex}
 .hc-danger button:not(:disabled):hover{color:var(--color-destructive,#dc2626)!important;background:color-mix(in srgb,var(--color-destructive,#dc2626) 10%,transparent)!important}
+.hc-send{position:relative;display:inline-flex;flex-shrink:0}
+.hc-send>button:first-of-type{border-start-end-radius:0!important;border-end-end-radius:0!important;border-inline-end:1px solid color-mix(in srgb,var(--color-primary-foreground,#fff) 20%,transparent)!important}
+.hc-send>button:last-of-type{border-start-start-radius:0!important;border-end-start-radius:0!important;padding-inline:8px!important}
+.hc-times{position:absolute;z-index:20;top:calc(100% + 8px);inset-inline-end:0;width:344px;box-sizing:border-box;border:1px solid var(--color-border,#cbd5e1);border-radius:12px;background:var(--color-popover,#fff);color:var(--color-popover-foreground,inherit);box-shadow:0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1)}
+.hc-send:has(.hc-narrow){position:static}
+.hc-times.hc-narrow{top:auto;inset-inline:16px;width:auto;margin-top:48px}
+.hc-times h2{margin:0;padding:10px 12px 4px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:${LINES}}
+.hc-time{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;font-size:14px;line-height:20px;text-align:start;cursor:pointer}
+.hc-time:hover{background:var(--color-muted,#f1f5f9)}
+.hc-time:focus-visible{outline:2px solid ${ACCENT};outline-offset:-2px}
+.hc-time svg,.hc-time span:last-child{flex-shrink:0;color:${LINES}}
+.hc-time span:last-child{margin-inline-start:auto;font-size:12px}
 .hc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:60px;min-width:78px;padding:6px 2px;border:1px solid var(--color-border,#cbd5e1);border-radius:8px;background:var(--color-card,transparent);color:inherit;font:500 12px/1.2 inherit;font-family:inherit;cursor:grab;user-select:none;transition:border-color .12s,background-color .12s,transform .12s}
 .hc-tile:hover{border-color:${ACCENT};background:var(--color-muted,#f1f5f9);transform:translateY(-1px)}
 .hc-tile:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.hc-tile{transition:none}.hc-tile:hover{transform:none}}`;
+
+const pad = (n) => String(n).padStart(2, '0');
+const dayOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** Send, and the times to send later, as in Bulwark's editor. */
+function SendButtons({ busy, mobile, onSend, onSchedule }) {
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState('');
+  const [time, setTime] = useState('');
+  const [error, setError] = useState('');
+  const arrow = useRef(null);
+  const panel = useRef(null);
+  useEffect(() => void (open && panel.current.querySelector('button').focus()), [open]);
+  const toggle = () => {
+    const now = new Date();
+    setDay(dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)));
+    setTime('08:00');
+    setError('');
+    setOpen(!open);
+  };
+  const close = () => {
+    setOpen(false);
+    arrow.current?.focus();
+  };
+  const pick = (at) => {
+    if (!(at > Date.now())) return setError(t('edit.future'));
+    close();
+    onSchedule(at);
+  };
+  return h('div', { className: 'hc-send', onKeyDown: (event) => open && event.key === 'Escape' && close() },
+    h(Button, { icon: 'send', busy: busy === 'send' || busy === 'schedule', disabled: Boolean(busy), onClick: onSend }, t('edit.send')),
+    h(Button, { ref: arrow, icon: 'chevron-down', title: t('edit.schedule'), 'aria-label': t('edit.schedule'), 'aria-haspopup': 'dialog', 'aria-expanded': open, disabled: Boolean(busy), onClick: toggle }),
+    // Over the whole page: a click on the email's frame would not reach this document.
+    open && h('div', { onClick: close, style: { position: 'fixed', inset: 0, zIndex: 19 } }),
+    open && h('div', { ref: panel, role: 'dialog', 'aria-label': t('edit.schedule'), className: mobile ? 'hc-times hc-narrow' : 'hc-times' },
+      h('h2', null, t('edit.schedule')),
+      h('div', { style: { padding: 4 } }, scheduleTimes().map(({ key, date }) => h('button', { key, type: 'button', className: 'hc-time', onClick: () => pick(date) },
+        h(Icon, { name: 'clock', size: 'sm' }),
+        h('span', null, t(`edit.${key}`)),
+        h('span', null, api.i18n.formatDate(date, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: api.i18n.hour12 }))))),
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderTop: '1px solid var(--color-border, #cbd5e1)' } },
+        h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 8 } },
+          h('div', { style: { flex: 1, minWidth: 0 } }, h(DateField, { ariaLabel: t('edit.scheduleDate'), value: day, min: dayOf(new Date()), onChange: setDay })),
+          h('div', { style: { width: 104 } }, h(TimeField, { ariaLabel: t('edit.scheduleTime'), value: time, onChange: setTime }))),
+        h(Button, { size: 'sm', style: { width: '100%', height: 32, fontSize: 12 }, onClick: () => pick(new Date(`${day}T${time}`)) }, t('edit.schedule')),
+        error && h('div', { role: 'alert', style: { fontSize: 12, color: 'var(--color-destructive, #dc2626)' } }, error))));
+}
 
 /** The blocks to add with a click, or to drag to their place. */
 function Palette({ mobile, onAdd, onImage, onDrag }) {
@@ -430,7 +490,6 @@ function Editor({ first, me, identities, tags, mobile }) {
   const [busy, setBusy] = useState('');
   const [ended, setEnded] = useState('');
   const [wide, setWide] = useState(false);
-  const [later, setLater] = useState(null);
   const working = useRef(false);
   const code = useRef(null);
   const visual = useRef(null);
@@ -489,11 +548,7 @@ function Editor({ first, me, identities, tags, mobile }) {
     const draft = await saved();
     if (draft) await openNormally(api, draft);
   };
-  const schedule = async () => {
-    const at = new Date(later);
-    if (!(at > Date.now())) return api.toast.error(t('edit.future'));
-    await deliver((...args) => sendAsIs(...args, at), t('send.scheduled', { date: at.toLocaleString(api.i18n.locale) }))();
-  };
+  const schedule = (at) => run('schedule', deliver((...args) => sendAsIs(...args, at), t('send.scheduled', { date: at.toLocaleString(api.i18n.locale) })))();
   const discard = async () => {
     const { draft } = now.current;
     if (!(await api.ui.confirm({ title: t('edit.discardTitle'), message: t(draft ? 'edit.discardDraft' : 'edit.discardNew'), confirmLabel: t('edit.discardConfirm'), cancelLabel: t('normal.cancel') }))) return;
@@ -593,7 +648,7 @@ function Editor({ first, me, identities, tags, mobile }) {
   const box = (style, ...children) => h('div', { style: { flex: '1 1 0', minWidth: 0, minHeight: 320, border: '1px solid var(--color-border, #cbd5e1)', borderRadius: 6, overflow: 'hidden', ...style } }, ...children);
   const area = { width: '100%', height: '100%', resize: 'none', border: 0, borderRadius: 0, fontFamily: 'inherit', fontSize: 13 };
 
-  return h('div', { ref: page, style: { ...column, height: '100%', padding: 16, boxSizing: 'border-box', overflowY: 'auto' } },
+  return h('div', { ref: page, style: { ...column, position: 'relative', height: '100%', padding: 16, boxSizing: 'border-box', overflowY: 'auto' } },
     h('style', null, STYLES),
     h(Row, { justify: 'between' },
       h(Text, { tone: 'muted', size: 'sm' }, dirty ? t('edit.unsaved') : doc.draft ? t('edit.saved') : ''),
@@ -605,13 +660,8 @@ function Editor({ first, me, identities, tags, mobile }) {
         !empty && h(Button, { variant: 'secondary', icon: 'eye', busy: busy === 'preview', disabled: Boolean(busy), onClick: run('preview', preview) }, t('edit.preview')),
         h(Button, { variant: 'secondary', busy: busy === 'save', disabled: Boolean(busy) || !dirty, onClick: run('save', save) }, t('edit.save')),
         h(Button, { variant: 'secondary', busy: busy === 'test', disabled: Boolean(busy), onClick: run('test', deliver(sendTest)) }, t('button.test')),
-        h(Button, { icon: 'send', busy: busy === 'send', disabled: Boolean(busy), onClick: run('send', deliver(sendAsIs)) }, t('edit.send')),
-        h(Menu, { icon: 'chevron-down', label: t('edit.sendMore'), variant: 'button', disabled: Boolean(busy), items: [{ icon: 'clock', label: t('edit.schedule'), onSelect: () => setLater('') }] }),
+        h(SendButtons, { busy, mobile, onSend: run('send', deliver(sendAsIs)), onSchedule: schedule }),
         !empty && h(ToolbarButton, { icon: 'x', label: t('edit.exit'), compact: true, disabled: Boolean(busy), onClick: run('exit', exit) }))),
-    later !== null && h(Row, { justify: 'end' },
-      h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } }, t('edit.scheduleAt'), h(Input, { type: 'datetime-local', value: later, onChange: (event) => setLater(event.target.value) })),
-      h(Button, { variant: 'ghost', onClick: () => setLater(null) }, t('normal.cancel')),
-      h(Button, { icon: 'clock', busy: busy === 'schedule', disabled: Boolean(busy) || !later, onClick: run('schedule', schedule) }, t('send.later'))),
     !wide && h('div', { style: { display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '6px 16px' } },
       h('label', { style: labelled }, t('preview.from'),
         h(Select, { block: true, value: doc.from.address, onChange: (address) => change({ from: senders.find((each) => each.address === address) }), options: senders.map(({ name, address }) => ({ value: address, label: name ? `${name} <${address}>` : address })) })),

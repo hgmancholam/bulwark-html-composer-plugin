@@ -384,11 +384,22 @@ test('schedules an email', async ({ page }) => {
   const frame = await newEmail(page);
   await frame.getByLabel('Subject').fill(subject);
   await frame.getByLabel('To', { exact: true }).fill('bob@example.org');
-  await button(frame, 'More ways to send').click();
-  await page.getByRole('menuitem', { name: 'Schedule send…' }).click();
-  const at = new Date(Date.now() + 20 * 3600_000);
-  await frame.getByLabel('Send on').fill(new Date(at - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
-  await button(frame, 'Schedule').click();
+  const times = frame.getByRole('dialog', { name: 'Schedule send' });
+  await button(frame, 'Schedule send').click();
+  await expect(times.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(times).toHaveCount(0);
+  await button(frame, 'Schedule send').click();
+  const past = new Date(Date.now() - 60_000);
+  const iso = (date) => new Date(date - date.getTimezoneOffset() * 60_000).toISOString();
+  await times.getByLabel('Date', { exact: true }).fill(iso(past).slice(0, 10));
+  await times.getByLabel('Time', { exact: true }).fill(iso(past).slice(11, 16));
+  await button(times, 'Schedule send').click();
+  await expect(times.getByRole('alert')).toHaveText('Choose a future date and time.');
+  const at = new Date();
+  at.setDate(at.getDate() + 1);
+  at.setHours(8, 0, 0, 0);
+  await times.getByRole('button', { name: /^Tomorrow morning/ }).click();
   await expect(page.getByText('Will be sent:')).toBeVisible();
   await button(page.getByRole('dialog'), 'Schedule').click();
   await expect(frame.getByText('Scheduled for')).toBeVisible();
@@ -396,6 +407,24 @@ test('schedules an email', async ({ page }) => {
   expect(await bob.find('inbox', subject)).toHaveLength(0);
   const [sendAt, ...more] = await alice.cancelScheduled(subject);
   expect(more).toHaveLength(0);
+  expect(Math.abs(new Date(sendAt) - at)).toBeLessThan(120_000);
+});
+
+test('schedules an email for a typed date and time', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  await frame.getByLabel('To', { exact: true }).fill('bob@example.org');
+  await button(frame, 'Schedule send').click();
+  const times = frame.getByRole('dialog', { name: 'Schedule send' });
+  await times.getByLabel('Time', { exact: true }).fill('09:30');
+  await button(times, 'Schedule send').click();
+  await button(page.getByRole('dialog'), 'Schedule').click();
+  await expect(frame.getByText('Scheduled for')).toBeVisible();
+  const at = new Date();
+  at.setDate(at.getDate() + 1);
+  at.setHours(9, 30, 0, 0);
+  const [sendAt] = await alice.cancelScheduled(subject);
   expect(Math.abs(new Date(sendAt) - at)).toBeLessThan(120_000);
 });
 
