@@ -2,7 +2,7 @@
 
 Plugin for [Bulwark Webmail](https://github.com/bulwarkmail/webmail) to create, preview and send designed HTML emails without the webmail editor altering them.
 
-**Status:** in development. It previews designed drafts and sends them as is, or as a test to yourself. Not released yet.
+**Status:** version 0.1.0 previews designed drafts and sends them as is, or as a test to yourself. It is ready to install, and has only been tested on a local server. The editor is not built yet.
 
 ## The problem
 
@@ -25,3 +25,4 @@ The same message looks fine in reading mode. The problem is in the editor, not i
 | [Tool analysis](docs/04-tool-analysis.md) | Existing editors, comparative test and selection |
 | [Plan and tests](docs/03-plan-and-tests.md) | Phases, tests, installation and pending decisions |
 | [Environment and references](docs/05-environment-and-references.md) | How to set up testing, API limits and where to start |
+| [Installation guide](docs/06-installation-guide.md) | Installing on a server, for administrators |

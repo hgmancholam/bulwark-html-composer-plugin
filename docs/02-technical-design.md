@@ -37,6 +37,7 @@ From the phone page or the message list, a plugin cannot open Bulwark's editor o
 **Limits**
 
 - **Bulwark's editor can still open right after the page loads.** Until the plugin starts, about half a second after the list appears in the local test, its hooks do not exist. Bulwark's editor then opens the designed draft, and saves its own version over it after the first edit. `onBeforeDraftAutoSave` runs before every save, also the one on closing, so the plugin first stores the original in Drafts with `importRaw`, byte for byte, and tells the user. If the copy fails, it stops the save while typing, but Bulwark does not let a plugin stop the save on closing. A save made before the plugin starts is not covered either.
+- Bulwark's Pro message tab (`components/pro/pro-email-view.tsx`) opens drafts without either hook. Only the copy made before saving protects them there.
 - Each time the hook returns `false`, Bulwark shows "A plugin stopped this." The plugin cannot hide that message.
 
 - The order of the two hooks comes from the code, not from a documented contract. An update could change it.

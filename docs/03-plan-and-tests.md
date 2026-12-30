@@ -39,7 +39,7 @@ P1 requirements, except that nothing uses Jodit or DOMPurify. Each step ends wit
 | 1.7 Send me a test | The same path, to the user's own address, with `[TEST]` | It reaches only the user, and the draft is identical |
 | 1.8 Release | End-to-end tests for the nine criteria, code review (condition of D-1), installation guide | All nine pass, and the ZIP is ready for the server |
 
-Steps 1.1 to 1.7 are done. 1.8 is next.
+Steps 1.1 to 1.8 are done, and the nine criteria pass in the local environment. The code review was done by an independent AI agent, not by a person. The plugin has not been installed on a real server, nor its emails viewed in Gmail or Outlook.
 
 It ends when the nine [acceptance criteria](01-requirements.md#7-acceptance-criteria-for-the-first-release) are met. Before installing on the real server: back up, enable it for one user and send a test to yourself.
 
@@ -92,6 +92,8 @@ The build uses esbuild, like Bulwark's `plugin-template`.
 
 - The nine criteria for the first release and the nine for the editor.
 - Hash comparison between the draft and the received message.
+- All of it in Chromium, Firefox and WebKit. `E2E_LARGE=1` adds the 15 MB email, which uses most of Stalwart's upload quota.
+- By hand, because it affects every other test: Bulwark with the plugin off, and a shared Drafts folder.
 
 **Sample emails**
 
@@ -112,11 +114,7 @@ Tests use only local accounts and `example.com` addresses. They never send to re
 
 ## 4. Installation
 
-1. Test the ZIP in a local environment.
-2. Back up Bulwark's data.
-3. Enable plugins in the administration console, where they are off by default.
-4. Upload the ZIP and review the permissions.
-5. Enable it for a single user and send a test.
+Follow the [installation guide](06-installation-guide.md). An uploaded plugin is on for everyone until its availability is changed, so the order of the steps matters.
 
 **To roll back:** disable the plugin in the console. Drafts and messages do not depend on it.
 
