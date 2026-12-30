@@ -58,6 +58,6 @@ test('closing the editor right after an edit keeps the original too', async ({ p
   await page.keyboard.type('x');
   await page.getByRole('button', { name: 'Close', exact: true }).first().click(); // Before the 2-second automatic save.
   await expect(page.getByText('The original design was kept')).toBeVisible();
-  await expect.poll(async () => (await alice.find('drafts', subject)).length).toBe(2);
-  expect(await alice.find('drafts', subject)).toContain(source);
+  // One draft is Bulwark's version, already saved, and the other is the original.
+  await expect.poll(async () => (await alice.find('drafts', subject)).map((each) => each === source).sort()).toEqual([false, true]);
 });
