@@ -22,4 +22,5 @@ El mismo mensaje se ve bien en modo lectura. El problema está en el editor, no 
 |---|---|
 | [Requisitos](docs/01-requisitos.md) | Alcance, flujos, requisitos y criterios de aceptación |
 | [Diseño técnico](docs/02-diseno-tecnico.md) | API de Bulwark, permisos, envío, seguridad y riesgos |
+| [Análisis de herramientas](docs/04-analisis-de-herramientas.md) | Editores existentes, prueba comparativa y selección |
 | [Plan y pruebas](docs/03-plan-y-pruebas.md) | Fases, pruebas, instalación y decisiones pendientes |

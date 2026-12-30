@@ -86,17 +86,15 @@ Al guardar cambios se crea el borrador nuevo primero y solo después se retira e
 
 ## 7. Editor de dos modos
 
-**El código HTML es la única fuente.** Los dos modos leen y modifican el mismo texto; no hay una segunda copia que sincronizar. Así se evita el problema que originó este proyecto: un editor que convierte el correo a su propio formato y lo devuelve distinto. Por eso no sirve un editor de texto enriquecido común, como Tiptap, que descarta lo que no reconoce.
+**El código HTML es la única fuente.** Los dos modos leen y modifican el mismo texto; no hay una segunda copia que sincronizar. Así se evita el problema que originó este proyecto: un editor que convierte el correo a su propio formato y lo devuelve distinto. Por eso no sirve un editor como Tiptap, que descarta lo que no reconoce.
 
-**Modo HTML.** Un editor de código, por ejemplo CodeMirror 6, y la vista previa de la sección 4.
+**Editor propuesto: Jodit**, que incluye los dos modos (ver [análisis de herramientas](04-analisis-de-herramientas.md)).
 
-**Modo Visual**
-
-1. Un analizador que conserva posiciones, por ejemplo parse5, relaciona cada elemento visible con su lugar en el código.
-2. El correo se muestra en un iframe interno donde se puede escribir.
-3. Cada edición se convierte en un cambio sobre ese fragmento del código. Lo demás no se toca (RF-45).
-4. Los bloques nuevos salen de fragmentos probados, con tablas y estilos en línea.
-5. El historial de deshacer guarda cambios del código, así que sirve para los dos modos.
+1. El plugin separa la cabecera del correo (`<!doctype>`, `<head>` y la etiqueta `<body>`) y la guarda sin cambios.
+2. DOMPurify limpia el contenido de `<body>` antes de abrirlo en modo Visual. Si quita algo, el usuario recibe un aviso.
+3. Jodit edita ese contenido en cualquiera de los dos modos.
+4. Al guardar o enviar, se une de nuevo con la cabecera. Si no hubo ediciones, se usa el original.
+5. Los bloques para correo (botón, columnas y firma) se agregan como botones propios de la barra.
 
 **Seguridad del modo Visual.** A diferencia de la vista previa, este iframe necesita ejecutar el código de edición del plugin:
 
@@ -104,7 +102,7 @@ Al guardar cambios se crea el borrador nuevo primero y solo después se retira e
 - Una CSP con `nonce` permite solo el script del editor. Los del correo no se ejecutan.
 - Se comunica por `postMessage`. El plugin valida cada mensaje y su origen.
 
-*Por validar:* que Bulwark permita este iframe y que la edición por fragmentos funcione bien con tablas anidadas.
+*Por validar:* que Bulwark permita este iframe con la CSP real del webmail.
 
 ## 8. Permisos
 
@@ -127,7 +125,7 @@ No se piden `http:fetch`, `http:proxy` ni `httpOrigins`: el plugin no necesita l
 - El HTML del correo se trata como contenido no confiable, incluso en borradores propios.
 - Nunca se inserta en el documento del plugin. Solo se muestra en los iframes internos.
 - Los enlaces de la vista previa no navegan. Su dirección se muestra como texto.
-- No se guarda contenido de correos en `api.storage`, que queda sin cifrar en el navegador. Solo se guardan preferencias y las plantillas que el usuario cree, con un aviso de que no deben llevar datos sensibles.
+- No se guarda contenido de correos en `api.storage`, que queda sin cifrar en el navegador. Solo se guardan preferencias.
 - Ningún envío ocurre sin un clic y una confirmación del usuario.
 - Dependencias mínimas, con versiones fijas en el lockfile.
 
@@ -160,5 +158,5 @@ No se piden `http:fetch`, `http:proxy` ni `httpOrigins`: el plugin no necesita l
 | Una actualización de Bulwark cambia los hooks | Pruebas de extremo a extremo antes de actualizar y acción manual en la lista |
 | El nivel privilegiado da acceso completo al webmail | Código pequeño, revisión antes de instalar y ninguna conexión externa |
 | Doble envío o pérdida del borrador | Bloqueo del botón, borrador intacto hasta confirmar y mensaje claro en caso de duda |
-| El modo visual altera partes del diseño | Código como única fuente, cambios por fragmento y pruebas de ida y vuelta |
+| El modo visual altera partes del diseño | Cabecera conservada aparte, original intacto si no hay ediciones y pruebas de ida y vuelta |
 | La vista previa difiere de Outlook o Gmail | Envío de prueba y aviso en la interfaz |

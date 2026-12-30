@@ -23,6 +23,7 @@ El usuario escribe correos comerciales con diseño: logo, tablas, botones y colo
 ## 3. Fuera de alcance
 
 - Lienzo libre de arrastrar y soltar. El modo visual trabaja sobre el flujo del documento y con bloques prediseñados.
+- Plantillas.
 - Envíos masivos, listas de contactos y campañas.
 - Estadísticas de apertura o de clics.
 - Simular con exactitud Outlook, Gmail u otros programas.
@@ -55,7 +56,7 @@ El usuario escribe correos comerciales con diseño: logo, tablas, botones y colo
 
 1. El usuario abre la página **HTML Composer** o pulsa **Editar HTML**.
 2. Completa remitente, destinatarios y asunto.
-3. Empieza en blanco, con una plantilla o con un archivo `.html`.
+3. Empieza en blanco o con un archivo `.html`.
 4. Trabaja en modo **Visual** o **HTML** y cambia entre ellos cuando quiera. Los dos muestran el mismo correo.
 5. Guarda el borrador, se envía una prueba o lo envía.
 
@@ -99,7 +100,6 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 | RF-23 | Guardar el borrador sin alterar el HTML escrito | P2 |
 | RF-24 | Generar la versión en texto plano y permitir corregirla | P2 |
 | RF-25 | Avisar antes de cerrar con cambios sin guardar | P2 |
-| RF-26 | Guardar plantillas propias y crear correos a partir de ellas | P2 |
 | RF-27 | Revisar compatibilidad: CSS poco admitido, imágenes sin texto alternativo y mensajes de más de 100 KB de HTML, que Gmail puede recortar | P3 |
 
 ### Editor: modo Visual (WYSIWYG)
@@ -111,7 +111,7 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 | RF-42 | Insertar bloques: título, párrafo, botón, imagen, tabla, separador, columnas y firma | P2 |
 | RF-43 | Seleccionar un bloque para moverlo, duplicarlo o eliminarlo | P2 |
 | RF-44 | Editar botones e imágenes desde un panel: texto, enlace, colores, ancho y texto alternativo | P2 |
-| RF-45 | Cambiar solo lo que el usuario edita. El resto del HTML queda igual, incluidos estilos, comentarios y tablas | P2 |
+| RF-45 | Cambiar solo lo que el usuario edita. El resto conserva sus estilos, comentarios y apariencia | P2 |
 | RF-46 | Limpiar el contenido pegado desde Word, Google Docs o páginas web | P2 |
 | RF-47 | Generar HTML apto para correo: tablas y estilos en línea | P2 |
 | RF-48 | Si una parte no se puede editar en modo visual, mostrarla bloqueada y ofrecer el modo HTML. Nunca eliminarla | P2 |
@@ -162,8 +162,8 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 ## 8. Criterios de aceptación del editor
 
 1. Un usuario redacta en modo visual un correo con logo, dos párrafos, un botón y una tabla, sin ver código, y se lo envía como prueba.
-2. Pasar de HTML a Visual y volver, sin editar nada, deja el código idéntico, carácter por carácter.
-3. Cambiar una palabra en modo visual modifica solo ese texto en el código.
+2. Pasar de HTML a Visual y volver, sin editar nada, deja el código idéntico: mientras no haya ediciones, se conserva el original.
+3. Cambiar una palabra en modo visual modifica solo ese texto. Se admite que el editor agregue `<tbody>` a las tablas, porque no cambia el resultado.
 4. Un cambio hecho en un modo aparece en el otro, y deshacer funciona después de cambiar de modo.
 5. El correo recibido coincide con lo que mostraba el modo visual, salvo diferencias propias del programa que lo lee.
 6. Un correo con scripts abierto en modo visual no los ejecuta.
