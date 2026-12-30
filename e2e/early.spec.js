@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { body, cleanUp, newDraft } from './mailbox.js';
 import { composer, drafts, preview, row } from './webmail.js';
 
+// In WebKit, requests that Bulwark's service worker makes cannot be intercepted.
+test.use({ serviceWorkers: 'block' });
+
 test.afterEach(async ({ page }) => {
   await page.close(); // An open editor could save its draft again.
   await cleanUp();

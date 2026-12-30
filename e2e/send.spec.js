@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { body, cleanUp, head, newDraft } from './mailbox.js';
-import { drafts, preview, row } from './webmail.js';
+import { doubleClickFor, drafts, preview, row } from './webmail.js';
+
+// In WebKit, requests that Bulwark's service worker makes cannot be intercepted.
+test.use({ serviceWorkers: 'block' });
 
 test.afterEach(async ({ page }) => {
   await page.close(); // An open editor could save its draft again.
@@ -30,12 +33,11 @@ test('Send as is delivers one identical copy, even with double clicks', async ({
   await drafts(page);
   await row(page, sample.subject).click();
   await preview(page);
-  await button(page, 'Send as is').dblclick();
-  await expect(page.getByText('Bcc (1): carol@example.org')).toBeVisible();
+  await doubleClickFor(page, 'Send as is', 'Bcc (1): carol@example.org');
   await page.screenshot({ path: '.local/confirm.png' });
   expect(await sample.bob.find('inbox', sample.subject)).toHaveLength(0);
   await button(page, 'Send').dblclick();
-  await expect(page.getByText('Email sent', { exact: true })).toBeVisible();
+  await expect(page.getByText('Email sent', { exact: true }).last()).toBeVisible();
   await page.screenshot({ path: '.local/sent.png' });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectOneCopyEach(sample);
@@ -99,11 +101,10 @@ test('Send me a test reaches only the user and leaves the draft identical', asyn
   await drafts(page);
   await row(page, subject).click();
   await preview(page);
-  await button(page, 'Send me a test').dblclick();
-  await expect(page.getByText(/It goes only to alice@example\.org/)).toBeVisible();
+  await doubleClickFor(page, 'Send me a test', /It goes only to alice@example\.org/);
   await page.screenshot({ path: '.local/test.png' });
   await button(page, 'Send test').dblclick();
-  await expect(page.getByText('Test sent to alice@example.org', { exact: true })).toBeVisible();
+  await expect(page.getByText('Test sent to alice@example.org', { exact: true }).last()).toBeVisible();
   const marked = `[TEST] ${subject}`;
   await expect.poll(async () => (await alice.find('inbox', marked)).length, { timeout: 15_000 }).toBe(1);
   await page.waitForTimeout(1500); // A second copy would arrive by now.

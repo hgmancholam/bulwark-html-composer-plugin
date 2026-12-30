@@ -8,5 +8,10 @@ export default defineConfig({
   workers: 4,
   fullyParallel: true,
   outputDir: '.local/e2e',
+  projects: [
+    { name: 'chromium' },
+    { name: 'firefox', use: { browserName: 'firefox' } },
+    { name: 'webkit', use: { browserName: 'webkit' } },
+  ],
   use: { storageState: '.local/session.json', baseURL: 'http://localhost:3100', locale: 'en-US', viewport: { width: 1300, height: 850 }, screenshot: 'only-on-failure' },
 });

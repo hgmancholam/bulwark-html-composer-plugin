@@ -46,9 +46,9 @@ export async function cleanUp() {
 }
 
 /** A new draft of the newsletter sample: Bcc, List-Unsubscribe, images and plain text. */
-export async function newDraft() {
+export async function newDraft(change = (source) => source) {
   const subject = `Send test ${crypto.randomUUID()}`;
-  const source = readFileSync('test/fixtures/bcc-unsubscribe.eml', 'latin1')
+  const source = change(readFileSync('test/fixtures/bcc-unsubscribe.eml', 'latin1'))
     .replace(/^Subject: .*$/m, `Subject: ${subject}`)
     .replace(/^Message-ID: .*$/m, `Message-ID: <${crypto.randomUUID()}@example.org>`);
   const alice = await mailbox('alice');

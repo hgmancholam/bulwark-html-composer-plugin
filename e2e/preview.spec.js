@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { composer, drafts, preview, row } from './webmail.js';
+import { askFrames, composer, drafts, preview, previewFromList, row } from './webmail.js';
 
 const subjects = { design: 'Autumn offer', plain: 'Meeting notes', simple: 'Quick question', hostile: 'Hostile content', bcc: 'Newsletter' };
 
@@ -68,18 +68,15 @@ test('a hostile email runs and loads nothing', async ({ page }) => {
   await email.getByText('Link', { exact: true }).click();
   await page.waitForTimeout(2500); // Longer than its meta refresh.
   await expect(email.getByText('Visible text')).toBeVisible();
-  for (const each of page.frames()) {
-    const messages = await each.evaluate(() => globalThis.messages ?? []).catch(() => []);
-    expect(messages.filter((text) => text.endsWith('-ran'))).toEqual([]);
-  }
+  const messages = (await askFrames(page, () => globalThis.messages)).filter(Boolean);
+  expect(messages.length).toBeGreaterThan(1); // The webmail and the plugin's frames did listen.
+  expect(messages.flat().filter((text) => text.endsWith('-ran'))).toEqual([]);
   expect(external).toEqual([]);
 });
 
 test('the message list opens the preview, in Spanish', async ({ page }) => {
   await drafts(page, 'es');
-  await row(page, subjects.simple).click({ button: 'right' });
-  await page.getByText('Más acciones').click();
-  await page.getByRole('menuitem', { name: 'Previsualizar diseño' }).click();
+  await previewFromList(page, subjects.simple, 'Más acciones', 'Previsualizar diseño');
   const { frame } = await preview(page);
   await expect(frame.getByText('Asunto')).toBeVisible();
   await page.screenshot({ path: '.local/spanish.png' });
