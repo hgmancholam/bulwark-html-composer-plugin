@@ -16,9 +16,10 @@ The user writes designed business emails: logo, tables, buttons and colors. Draf
 | UC-2 | Send themselves a test before sending it to the recipient |
 | UC-3 | Fix a text or a link in the HTML and see the result instantly |
 | UC-4 | Create a new email from an `.html` file |
-| UC-5 | Keep writing ordinary emails in Bulwark's editor, without interruptions |
+| UC-5 | Keep writing ordinary emails in Bulwark's editor, without interruptions, unless the user turns on FR-33 |
 | UC-6 | Compose a designed email in visual mode, without writing code |
 | UC-7 | Switch from visual mode to HTML for fine-tuning, and back |
+| UC-8 | Click **New message** and write directly in HTML Composer instead of Bulwark's editor |
 
 ## 3. Out of scope
 
@@ -54,7 +55,7 @@ The user writes designed business emails: logo, tables, buttons and colors. Draf
 
 ### 4.3 Create or edit
 
-1. The user opens the **HTML Composer** page or clicks **Edit HTML**.
+1. The user opens the **HTML Composer** page, clicks **Edit HTML**, or clicks **New message** with FR-33 turned on.
 2. They fill in sender, recipients and subject.
 3. They start blank or from an `.html` file.
 4. They work in **Visual** or **HTML** mode and switch between them at any time. Both show the same email.
@@ -125,12 +126,27 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | FR-52 | Flag unclosed tags or other errors, without correcting the code on its own | P2 |
 | FR-53 | Locate in the code the element selected in the preview | P3 |
 
+### New messages in HTML Composer
+
+They apply when the user turns on FR-33.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-60 | Open HTML Composer instead of Bulwark's editor when the user starts a blank new message. Replies, forwards, reopened drafts, "Edit as new" and `mailto:` links are not affected | P2 |
+| FR-61 | Offer a button to switch to Bulwark's editor while the message is still empty | P2 |
+| FR-62 | Suggest contacts while typing recipients | P2 |
+| FR-63 | Insert the signature of the chosen sender | P2 |
+| FR-64 | Attach files | P2 |
+| FR-65 | Save the draft automatically while writing | P2 |
+| FR-66 | If the plugin is off or fails to start, open Bulwark's editor as usual | P2 |
+
 ### Settings
 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-30 | Turn automatic opening of the preview on or off | P1 |
 | FR-32 | Choose the mode the editor opens in: Visual (default) or HTML | P2 |
+| FR-33 | Use HTML Composer for new messages. Off by default | P2 |
 | FR-31 | Interface in Spanish and English, following the webmail language | P1 |
 
 ## 6. Non-functional requirements
@@ -171,3 +187,5 @@ Priority: **P1** first release, **P2** second, **P3** later.
 5. The received email matches what visual mode showed, except for differences inherent to the program reading it.
 6. An email with scripts opened in visual mode does not run them.
 7. When the draft is saved and reopened, the HTML is the same.
+8. With FR-33 on, **New message** opens HTML Composer, and replying, forwarding or reopening a plain text draft still opens Bulwark's editor.
+9. With FR-33 off, or with the plugin disabled, **New message** opens Bulwark's editor.

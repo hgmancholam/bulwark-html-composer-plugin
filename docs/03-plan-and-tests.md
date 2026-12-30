@@ -16,6 +16,7 @@ A minimal plugin, in a local environment, answers these questions before buildin
 - [ ] Does the visual mode iframe allow writing and block the email's scripts?
 - [ ] Does Jodit work inside Bulwark and preserve the sample emails?
 - [ ] Which is the correct identity for the draft's sender?
+- [ ] Can `onBeforeCompose` stop a blank new message and open the plugin's page with `openPage`, also when composing in a separate window?
 
 **Outcome:** technical design corrected with what was observed, and a decision on sending.
 
@@ -29,8 +30,9 @@ P2 requirements, in this order:
 
 1. **2a. HTML mode:** code with preview, import, images, save, test and send.
 2. **2b. Visual mode:** writing, formatting, blocks and editing panels.
+3. **2c. New messages:** open HTML Composer from **New message** (FR-33 and FR-60 to FR-66).
 
-It ends when the seven [acceptance criteria for the editor](01-requirements.md#8-acceptance-criteria-for-the-editor) are met.
+It ends when the nine [acceptance criteria for the editor](01-requirements.md#8-acceptance-criteria-for-the-editor) are met.
 
 ### Phase 3. Improvements
 
@@ -61,12 +63,13 @@ The build uses esbuild, like Bulwark's `plugin-template`.
 - `cid:` resolution, including those without a file.
 - Header changes: the body does not vary, `Bcc` disappears and the other headers are preserved.
 - Double click and sending failures.
+- Which openings go to HTML Composer: blank new message, reply, forward, reopened draft, "Edit as new" and `mailto:`.
 - Round trip between modes: without edits, the code stays identical with all the sample emails.
 - Visual editing: only the edited text changes and the resulting image matches.
 
 **End-to-end (Playwright)**, against Bulwark and Stalwart in Docker:
 
-- The nine criteria for the first release and the seven for the editor.
+- The nine criteria for the first release and the nine for the editor.
 - Hash comparison between the draft and the received message.
 
 **Sample emails**
@@ -104,6 +107,12 @@ Tests use only local accounts and `example.com` addresses. They never send to re
 
 | # | Decision | Date |
 |---|---|---|
+| D-11 | Phase 1 is built without Jodit or DOMPurify, while Bulwark's maintainers are asked about the upload check that blocks them | 2026-12-30 |
+| D-2 | The preview opens by itself for designed drafts, with an option to turn it off | 2026-12-30 |
+| D-3 | MIT license. No code is copied from `bulwarkmail/plugins`, which is AGPL-3.0 | 2026-12-30 |
+| D-4 | Installed manually by the server's administrator. Bulwark's extension directory accepts the privileged tier only for encryption, microphone, camera or screen use | 2026-12-30 |
+| D-5 | Author in the manifest: Giovanny Manchola | 2026-12-30 |
+| D-10 | A user setting, off by default, makes **New message** open HTML Composer instead of Bulwark's editor | 2026-12-30 |
 | D-8 | Editor: Jodit (MIT), with DOMPurify as mandatory sanitization | 2026-12-30 |
 | D-9 | Only open source components that can be customized | 2026-12-30 |
 | D-7 | No templates: being able to build an HTML email is enough | 2026-12-30 |
@@ -114,7 +123,4 @@ Tests use only local accounts and `example.com` addresses. They never send to re
 
 | # | Decision | Proposal |
 |---|---|---|
-| D-2 | Does the preview open by itself or only from the menu? | By itself, with an option to turn it off |
-| D-3 | Repository license | AGPL-3.0 if code from `bulwarkmail/plugins`, which uses that license, is reused |
-| D-4 | Is it published in Bulwark's extension directory? | Decide after phase 1 |
-| D-5 | Author shown in the manifest | TBD |
+| D-12 | How to ship the editor of phase 2, given the upload check | Depends on the answer from Bulwark's maintainers |

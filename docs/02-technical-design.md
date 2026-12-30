@@ -38,6 +38,18 @@ The dialog is at most 640 px high. That is why the editor goes in its own page.
 - `hooks/use-saved-draft.ts`, which restores a draft after a reload, runs the first hook, but the second does not appear in that file. The normal editor would open there.
 - **Fallback if it stops working:** the **Preview** action in the message list (FR-06), which does not depend on these hooks.
 
+### New messages (FR-60)
+
+With FR-33 on, the same `onBeforeCompose` hook replaces Bulwark's editor for blank new messages:
+
+1. The hook receives `mode: 'new'`. Reopened drafts, "Edit as new" and `mailto:` links also arrive with that mode, so the plugin acts only if recipients, subject and body are all empty and `onBeforeEditDraft` has not just recorded a draft.
+2. It calls `api.ui.openPage` to open the editor page and returns `false`. If the page does not open, it lets Bulwark's editor open.
+3. To switch to Bulwark's editor (FR-61), the plugin calls `api.compose.open` and lets that one opening through.
+
+The editor opens as a full page; it cannot be placed inside Bulwark's composer window.
+
+*To be validated:* that `openPage` works from this hook, also when Bulwark composes in a separate window, and that `api.compose.open` can open an empty message.
+
 ## 4. Reading and showing the message
 
 1. `api.email.getRaw(emailId)` returns the complete original message.
@@ -117,6 +129,8 @@ When saving changes, the new draft is created first and only then is the previou
 | `identity:read` | Choose the sender | P1 |
 | `ui:message-list` | **Preview** action in the list | P1 |
 | `ui:app-page` | Editor page | P2 |
+| `contacts:read` | Suggest recipients (FR-62) | P2 |
+| `compose:open` | Switch to Bulwark's editor (FR-61) | P2 |
 
 `http:fetch`, `http:proxy` and `httpOrigins` are not requested: the plugin does not need the network. In the privileged tier this is a rule of our code, not a technical barrier.
 
@@ -136,7 +150,7 @@ When saving changes, the new draft is created first and only then is the previou
   "id": "html-composer",
   "name": "HTML Composer",
   "version": "0.1.0",
-  "author": "TBD",
+  "author": "Giovanny Manchola",
   "type": "ui-extension",
   "tier": "privileged",
   "entrypoint": "index.js",
@@ -155,6 +169,7 @@ When saving changes, the new draft is created first and only then is the previou
 
 | Risk | Response |
 |---|---|
+| **Open, blocks phase 2.** Bulwark 1.26.3 refuses an admin upload whose code contains an `innerHTML` assignment or `document.write` (`app/api/admin/plugins/route.ts`). Jodit 4.22.5 has both and DOMPurify 3.5.2 has the first. User uploads only get a warning, but can never be privileged | Phase 1 uses neither library. Ask Bulwark's maintainers how to ship an editor library. The check is not bypassed by disguising the code |
 | A Bulwark update changes the hooks | End-to-end tests before updating and a manual action in the list |
 | The privileged tier gives full access to the webmail | Small codebase, review before installing and no external connections |
 | Double sending or loss of the draft | Button lock, draft intact until confirmation and a clear message when in doubt |
