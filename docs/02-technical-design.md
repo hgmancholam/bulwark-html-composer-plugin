@@ -1,0 +1,162 @@
+# Technical design
+
+Version 0.2 · 2026-12-30
+
+Based on the [plugin guide](https://github.com/bulwarkmail/plugins/blob/main/WRITING_PLUGINS.md) and on Bulwark's code (commit `ba85e49`), read on 2026-12-30. **None of this has been tested at runtime yet.** Anything marked *to be validated* is resolved in phase 0.
+
+## 1. How a Bulwark plugin works
+
+- It is a ZIP with `manifest.json` and `index.js`.
+- It runs in an isolated iframe and communicates with the webmail through `api`. All calls are asynchronous.
+- It has no direct network access. Images can only come from `data:` or `blob:`.
+- The interface is built with React and the `@plugin-host/ui` controls.
+- Three failures in 60 seconds disable the plugin.
+
+## 2. Components
+
+| Component | Place in Bulwark | Function |
+|---|---|---|
+| Interceptor | `onBeforeEditDraft` and `onBeforeCompose` hooks | Replaces the editor with the preview |
+| Preview | `plugin-dialog` | Shows the email and the actions |
+| List action | `message-row-actions` | Opens the preview manually |
+| Editor | `app-page` | Visual and HTML modes in a full page |
+| MIME core | `src/lib/`, no interface | Reads the message, resolves `cid:` and prepares sending |
+
+The dialog is at most 640 px high. That is why the editor goes in its own page.
+
+## 3. Intercepting the opening of a draft
+
+`onBeforeEditDraft` receives the draft, but can only transform it: **it cannot prevent the editor from opening** and has 5 seconds. In Bulwark's code (`components/mail/use-compose-entries.ts`), that hook is followed by `onBeforeCompose`, which can stop the opening if it returns `false`.
+
+1. `onBeforeEditDraft` checks whether the draft has a design, records its `id` and returns `undefined`.
+2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record, opens the preview and returns `false`.
+3. In any other case, it lets the editor open.
+
+**Limits**
+
+- The order of the two hooks comes from the code, not from a documented contract. An update could change it.
+- `hooks/use-saved-draft.ts`, which restores a draft after a reload, runs the first hook, but the second does not appear in that file. The normal editor would open there.
+- **Fallback if it stops working:** the **Preview** action in the message list (FR-06), which does not depend on these hooks.
+
+## 4. Reading and showing the message
+
+1. `api.email.getRaw(emailId)` returns the complete original message.
+2. A MIME parser separates HTML, plain text, images and attachments. A proven library is used; we do not write our own.
+3. `cid:` references are changed to `data:` **only in the copy that is shown**.
+4. The copy is shown in an inner iframe with `sandbox=""` and `srcdoc`, without `allow-scripts` or `allow-same-origin`, and with its own CSP:
+   `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:`
+
+Remote images do not load in the preview. FR-07 requires a warning about it, so that nobody thinks the email is broken.
+
+*To be validated:* that the CSP of the plugin's frame allows the inner iframe with `srcdoc`.
+
+## 5. Sending without altering
+
+| | A. `api.jmap.sendRaw` | B. `onTransformOutgoingEmail` |
+|---|---|---|
+| How it works | Sends the bytes of the original message | Bulwark sends from its editor and the plugin puts the original HTML back |
+| Fidelity | High: preserves structure and headers | Uncertain: Bulwark rebuilds the message |
+| Tier | **Privileged:** full access to the webmail | Normal, isolated |
+| Installation | Administrator only | Administrator or user |
+| Opens Bulwark's editor | No | Yes |
+
+**Decision: option A.** It is the one that meets acceptance criteria 2 and 3. In exchange, the plugin runs in the webmail's own origin. Bulwark's guide asks that only audited code be installed this way and reserves that tier for encryption plugins. It was accepted with two conditions (see [decision D-1](03-plan-and-tests.md#5-decisions)).
+
+**Steps for option A**
+
+1. Read the original again and compare its hash with the one that was shown.
+2. Take the recipients from To, Cc and Bcc, and pass them in `envelopeRecipients`.
+3. Change only the headers: remove `Bcc`, update `Date` and assign `Message-ID` if missing. The body is not touched, byte for byte.
+4. Call `sendRaw`, which also saves the copy in Sent.
+5. Once sending is confirmed, move the draft to the trash with `api.email.move`.
+
+**Test send (FR-17):** it is the same process with the subject and recipients changed in the copy that is sent. `envelopeRecipients` contains only the user's address.
+
+*To be validated:*
+- That `sendRaw` does not modify the body.
+- That it respects the administrator's sending controls. If it bypasses them, this must be documented.
+- What it returns when it is unknown whether the message went out.
+- How to obtain the identity that corresponds to the draft's sender.
+
+## 6. Saving drafts
+
+`api.drafts.create` accepts HTML, but the guide states that Bulwark sanitizes the HTML that plugins supply. That may alter the design. The alternative is `api.jmap.importRaw`, also in the privileged tier. This is decided in phase 0 by comparing both results.
+
+When saving changes, the new draft is created first and only then is the previous one removed.
+
+## 7. Two-mode editor
+
+**The HTML code is the single source.** Both modes read and modify the same text; there is no second copy to synchronize. This avoids the problem that gave rise to this project: an editor that converts the email to its own format and returns it different. That is why an editor like Tiptap, which discards what it does not recognize, is unsuitable.
+
+**Editor: Jodit**, which includes both modes (see [tool analysis](04-tool-analysis.md)).
+
+1. The plugin separates the email's header section (`<!doctype>`, `<head>` and the `<body>` tag) and keeps it unchanged.
+2. DOMPurify sanitizes the contents of `<body>` before opening it in Visual mode. If it removes anything, the user gets a warning.
+3. Jodit edits that content in either mode.
+4. When saving or sending, it is rejoined with the header section. If there were no edits, the original is used.
+5. Email blocks (button, columns and signature) are added as custom toolbar buttons.
+
+**Visual mode security.** Unlike the preview, this iframe needs to run the plugin's editing code:
+
+- It uses `sandbox="allow-scripts"`, without `allow-same-origin`: it is isolated from the plugin and the webmail.
+- A CSP with a `nonce` allows only the editor's script. The email's scripts do not run.
+- It communicates through `postMessage`. The plugin validates each message and its origin.
+
+*To be validated:* that Bulwark allows this iframe with the webmail's real CSP.
+
+## 8. Permissions
+
+| Permission | Purpose | Release |
+|---|---|---|
+| `email:read` | Read the draft | P1 |
+| `email:blob-read` | Read the original message and its images | P1 |
+| `email:send` | Use the opening hooks | P1 |
+| `email:write` | Move the sent draft to the trash | P1 |
+| `email:raw-send` | Send the original unchanged | P1, option A |
+| `crypto:full` | Required by the privileged tier. The plugin does not use its encryption functions | P1, option A |
+| `identity:read` | Choose the sender | P1 |
+| `ui:message-list` | **Preview** action in the list | P1 |
+| `ui:app-page` | Editor page | P2 |
+
+`http:fetch`, `http:proxy` and `httpOrigins` are not requested: the plugin does not need the network. In the privileged tier this is a rule of our code, not a technical barrier.
+
+## 9. Security
+
+- The email's HTML is treated as untrusted content, even in the user's own drafts.
+- It is never inserted into the plugin's document. It is only shown in the inner iframes.
+- Links in the preview do not navigate. Their address is shown as text.
+- No email content is stored in `api.storage`, which stays unencrypted in the browser. Only preferences are stored.
+- Nothing is sent without a click and a confirmation from the user.
+- Minimal dependencies, with versions pinned in the lockfile.
+
+## 10. Initial manifest
+
+```json
+{
+  "id": "html-composer",
+  "name": "HTML Composer",
+  "version": "0.1.0",
+  "author": "TBD",
+  "type": "ui-extension",
+  "tier": "privileged",
+  "entrypoint": "index.js",
+  "minAppVersion": "1.26.3",
+  "permissions": [
+    "email:read", "email:blob-read", "email:send", "email:write",
+    "email:raw-send", "crypto:full", "identity:read", "ui:message-list"
+  ],
+  "settingsSchema": {
+    "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "default": true }
+  }
+}
+```
+
+## 11. Risks
+
+| Risk | Response |
+|---|---|
+| A Bulwark update changes the hooks | End-to-end tests before updating and a manual action in the list |
+| The privileged tier gives full access to the webmail | Small codebase, review before installing and no external connections |
+| Double sending or loss of the draft | Button lock, draft intact until confirmation and a clear message when in doubt |
+| Visual mode alters parts of the design | Header section kept separately, original intact if there are no edits and round-trip tests |
+| The preview differs from Outlook or Gmail | Test send and a notice in the interface |

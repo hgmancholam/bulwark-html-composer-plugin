@@ -1,24 +1,25 @@
 # CLAUDE.md
 
-Plugin de Bulwark Webmail para ver, redactar y enviar correos HTML sin que se altere su diseño. Lee `docs/` antes de escribir código: ahí están los requisitos, el diseño y el plan. Empieza por `docs/05-entorno-y-referencias.md` para montar el entorno.
+Bulwark Webmail plugin to view, compose and send HTML emails without altering their design. Read `docs/` before writing code: it holds the requirements, the design and the plan. Start with `docs/05-environment-and-references.md` to set up the environment.
 
-**Estado:** solo documentación. Sigue la fase 0 (`docs/03-plan-y-pruebas.md`).
+**Status:** documentation only. Phase 0 is next (`docs/03-plan-and-tests.md`).
 
-## Componentes obligatorios
+## Required components
 
-- **Jodit** (`jodit`, MIT) es el editor, para los modos Visual y HTML. No uses otro editor, no construyas uno propio y no uses Jodit PRO.
-  - No actives `iframe: true`: falla en el marco aislado de los plugins.
-  - Entrégale solo el contenido de `<body>`. Guarda aparte `<!doctype>`, `<head>` y la etiqueta `<body>`, y únelos al guardar o enviar.
-  - Si no hubo ediciones, guarda o envía el HTML original.
-- **DOMPurify** (`dompurify`) limpia todo HTML antes de que llegue a Jodit en modo Visual: borradores, archivos importados, contenido pegado y cambios hechos en modo HTML. Sin excepciones: en las pruebas, Jodit ejecutó un `onerror` incluido en un correo.
-  - Si quita algo, avisa al usuario.
-  - Debe conservar los estilos, las tablas y las imágenes `cid:`.
+- **Jodit** (`jodit`, MIT) is the editor, for both the Visual and HTML modes. Do not use another editor, do not build one, and do not use Jodit PRO.
+  - Do not enable `iframe: true`: it fails in the plugins' isolated frame.
+  - Give it only the contents of `<body>`. Keep `<!doctype>`, `<head>` and the `<body>` tag separately, and rejoin them when saving or sending.
+  - If there were no edits, save or send the original HTML.
+- **DOMPurify** (`dompurify`) sanitizes all HTML before it reaches Jodit in Visual mode: drafts, imported files, pasted content and changes made in HTML mode. No exceptions: in testing, Jodit executed an `onerror` included in an email.
+  - If it removes anything, warn the user.
+  - It must preserve styles, tables and `cid:` images.
 
-## Reglas
+## Rules
 
-- Solo dependencias de código abierto con licencia aprobada por la OSI que permita uso comercial y modificación. Revisa también las dependencias indirectas.
-- Personaliza Jodit con sus opciones y extensiones. No modifiques su código sin autorización.
-- Sin plantillas (decisión D-7).
-- El repositorio es público: no incluyas datos reales de clientes, correos, dominios, servidores ni credenciales. Las pruebas usan datos ficticios.
-- No instales el plugin en un servidor real sin autorización.
-- Todo cambio en la limpieza, el editor o el envío lleva su prueba.
+- Everything in this repository is written in English: documentation, code, comments, file names, tests, commits and pull requests. The only exception is the Spanish translation of the plugin's interface (FR-31).
+- Only open source dependencies with an OSI-approved license that allows commercial use and modification. Check indirect dependencies too.
+- Customize Jodit through its options and extensions. Do not modify its code without authorization.
+- No templates (decision D-7).
+- The repository is public: do not include real data from customers, emails, domains, servers or credentials. Tests use fictitious data.
+- Do not install the plugin on a real server without authorization.
+- Every change to sanitization, the editor or sending comes with its test.

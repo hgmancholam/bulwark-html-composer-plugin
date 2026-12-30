@@ -1,27 +1,27 @@
-# HTML Composer para Bulwark
+# HTML Composer for Bulwark
 
-Plugin para [Bulwark Webmail](https://github.com/bulwarkmail/webmail) que permite crear, previsualizar y enviar correos HTML con diseño sin que el editor del webmail los altere.
+Plugin for [Bulwark Webmail](https://github.com/bulwarkmail/webmail) to create, preview and send designed HTML emails without the webmail editor altering them.
 
-**Estado:** especificación. Todavía no hay código.
+**Status:** specification. There is no code yet.
 
-## El problema
+## The problem
 
-El editor de Bulwark es de texto enriquecido (Tiptap). Funciona para correos normales, pero al abrir un borrador con diseño rehace el HTML: centra textos, convierte botones en barras, agrega bordes a las tablas y muestra el logo incrustado como adjunto. Si el usuario pulsa **Enviar** desde ahí, puede salir la versión deformada.
+Bulwark's editor is a rich text editor (Tiptap). It works for ordinary emails, but when it opens a designed draft it rebuilds the HTML: it centers text, turns buttons into bars, adds borders to tables and shows the embedded logo as an attachment. If the user clicks **Send** from there, the distorted version may go out.
 
-El mismo mensaje se ve bien en modo lectura. El problema está en el editor, no en el correo.
+The same message looks fine in reading mode. The problem is in the editor, not in the email.
 
-## La solución
+## The solution
 
-1. **Vista previa fiel** del borrador, en ancho de computador y de celular.
-2. **Enviar tal cual:** sale el mensaje guardado, sin pasar por el editor.
-3. **Editor con dos modos** sobre el mismo correo: **Visual** (WYSIWYG), para escribir y dar formato sin ver código, y **HTML**, con el código a un lado y el resultado al otro.
+1. **Faithful preview** of the draft, at desktop and mobile widths.
+2. **Send as is:** the saved message goes out without passing through the editor.
+3. **Editor with two modes** over the same email: **Visual** (WYSIWYG), to write and format without seeing code, and **HTML**, with the code on one side and the result on the other.
 
-## Documentación
+## Documentation
 
-| Documento | Contenido |
+| Document | Contents |
 |---|---|
-| [Requisitos](docs/01-requisitos.md) | Alcance, flujos, requisitos y criterios de aceptación |
-| [Diseño técnico](docs/02-diseno-tecnico.md) | API de Bulwark, permisos, envío, seguridad y riesgos |
-| [Análisis de herramientas](docs/04-analisis-de-herramientas.md) | Editores existentes, prueba comparativa y selección |
-| [Plan y pruebas](docs/03-plan-y-pruebas.md) | Fases, pruebas, instalación y decisiones pendientes |
-| [Entorno y referencias](docs/05-entorno-y-referencias.md) | Cómo montar las pruebas, límites de la API y por dónde empezar |
+| [Requirements](docs/01-requirements.md) | Scope, flows, requirements and acceptance criteria |
+| [Technical design](docs/02-technical-design.md) | Bulwark API, permissions, sending, security and risks |
+| [Tool analysis](docs/04-tool-analysis.md) | Existing editors, comparative test and selection |
+| [Plan and tests](docs/03-plan-and-tests.md) | Phases, tests, installation and pending decisions |
+| [Environment and references](docs/05-environment-and-references.md) | How to set up testing, API limits and where to start |
