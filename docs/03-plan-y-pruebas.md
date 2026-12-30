@@ -1,0 +1,106 @@
+# Plan y pruebas
+
+Versión 0.1 · 30-dic-2026
+
+## 1. Fases
+
+### Fase 0. Validación técnica
+
+Un plugin mínimo, en un entorno local, responde estas preguntas antes de construir:
+
+- [ ] ¿`onBeforeCompose` detiene la apertura de un borrador después de `onBeforeEditDraft`?
+- [ ] ¿El iframe interno muestra el HTML con imágenes `data:` y bloquea scripts?
+- [ ] ¿`sendRaw` conserva el cuerpo byte por byte?
+- [ ] ¿`sendRaw` respeta los controles de envío del administrador?
+- [ ] ¿`drafts.create` altera el HTML? ¿`importRaw` lo conserva?
+- [ ] ¿Cuál es la identidad correcta para el remitente del borrador?
+
+**Resultado:** diseño técnico corregido con lo observado y decisión sobre el envío.
+
+### Fase 1. Ver y enviar
+
+Requisitos P1. Termina cuando se cumplen los nueve [criterios de aceptación](01-requisitos.md#7-criterios-de-aceptación-de-la-primera-entrega).
+
+### Fase 2. Editor HTML
+
+Requisitos P2: editar, importar, insertar imágenes y guardar borradores.
+
+### Fase 3. Mejoras
+
+Requisitos P3: plantillas propias y revisión de compatibilidad.
+
+## 2. Estructura del repositorio
+
+```
+manifest.json
+package.json
+src/
+  index.js        hooks, acciones y activación
+  lib/            detección, MIME y envío; sin interfaz
+  ui/             vista previa y editor
+test/
+  fixtures/       correos de ejemplo, con datos ficticios
+e2e/
+docs/
+```
+
+La compilación usa esbuild, igual que `plugin-template` de Bulwark.
+
+## 3. Pruebas
+
+**Unitarias (Vitest)**
+
+- Detección de diseño, con ejemplos positivos y negativos.
+- Resolución de `cid:`, incluidos los que no tienen archivo.
+- Cambio de encabezados: el cuerpo no varía, `Bcc` desaparece y los demás encabezados se conservan.
+- Doble clic y fallas de envío.
+
+**De extremo a extremo (Playwright)**, contra Bulwark y Stalwart en Docker:
+
+- Los nueve criterios de aceptación.
+- Comparación de huellas entre el borrador y el mensaje recibido.
+
+**Correos de ejemplo**
+
+| Archivo | Contenido |
+|---|---|
+| `design-cid.eml` | Tablas, botones, logo `cid:` y texto plano |
+| `plain-text.eml` | Solo texto |
+| `simple-html.eml` | Negritas y enlaces, sin diseño |
+| `missing-cid.eml` | Una imagen `cid:` sin archivo |
+| `bcc-unsubscribe.eml` | Cco y `List-Unsubscribe` |
+| `hostile.eml` | Scripts, `onerror`, formulario e iframe |
+| `utf8.eml` | Tildes, eñes y emojis en asunto y cuerpo |
+
+Las pruebas usan solo cuentas locales y direcciones `example.com`. Nunca envían a direcciones reales.
+
+**Revisión manual:** enviar la prueba a cuentas propias y verla en Gmail, Outlook y un celular.
+
+## 4. Instalación
+
+1. Probar el ZIP en un entorno local.
+2. Respaldar los datos de Bulwark.
+3. Activar los plugins en la consola de administración, donde vienen apagados.
+4. Subir el ZIP y revisar los permisos.
+5. Activarlo para un solo usuario y enviarse una prueba.
+
+**Para volver atrás:** desactivar el plugin en la consola. Los borradores y los mensajes no dependen de él.
+
+**Actualizaciones de Bulwark:** si el servidor se actualiza de forma automática, hay que ejecutar antes las pruebas de extremo a extremo o fijar la versión de Bulwark.
+
+## 5. Decisiones
+
+### Tomadas
+
+| # | Decisión | Fecha |
+|---|---|---|
+| D-1 | Se acepta el nivel privilegiado para enviar el original sin cambios, con dos condiciones: que la fase 0 confirme que el correo sale idéntico y que se revise el código antes de instalarlo | 30-dic-2026 |
+
+### Pendientes
+
+| # | Decisión | Propuesta |
+|---|---|---|
+| D-2 | ¿La vista previa se abre sola o solo desde el menú? | Sola, con opción para desactivarla |
+| D-3 | Licencia del repositorio | AGPL-3.0 si se reutiliza código de `bulwarkmail/plugins`, que usa esa licencia |
+| D-4 | ¿Se publica en el directorio de extensiones de Bulwark? | Decidir después de la fase 1 |
+| D-5 | Autor que aparece en el manifiesto | Por definir |
