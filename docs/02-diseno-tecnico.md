@@ -1,6 +1,6 @@
 # Diseño técnico
 
-Versión 0.1 · 30-dic-2026
+Versión 0.2 · 30-dic-2026
 
 Basado en la [guía de plugins](https://github.com/bulwarkmail/plugins/blob/main/WRITING_PLUGINS.md) y en el código de Bulwark (commit `ba85e49`), leídos el 30-dic-2026. **Nada de esto se ha probado todavía en ejecución.** Lo marcado como *por validar* se resuelve en la fase 0.
 
@@ -19,7 +19,7 @@ Basado en la [guía de plugins](https://github.com/bulwarkmail/plugins/blob/main
 | Interceptor | hooks `onBeforeEditDraft` y `onBeforeCompose` | Cambia el editor por la vista previa |
 | Vista previa | `plugin-dialog` | Muestra el correo y las acciones |
 | Acción en la lista | `message-row-actions` | Abre la vista previa a mano |
-| Editor HTML | `app-page` | Código y vista previa en página completa |
+| Editor | `app-page` | Modos Visual y HTML en página completa |
 | Núcleo MIME | `src/lib/`, sin interfaz | Lee el mensaje, resuelve `cid:` y prepara el envío |
 
 El diálogo mide como máximo 640 px de alto. Por eso el editor va en una página propia.
@@ -84,7 +84,29 @@ Las imágenes remotas no cargan en la vista previa. RF-07 obliga a avisarlo, par
 
 Al guardar cambios se crea el borrador nuevo primero y solo después se retira el anterior.
 
-## 7. Permisos
+## 7. Editor de dos modos
+
+**El código HTML es la única fuente.** Los dos modos leen y modifican el mismo texto; no hay una segunda copia que sincronizar. Así se evita el problema que originó este proyecto: un editor que convierte el correo a su propio formato y lo devuelve distinto. Por eso no sirve un editor de texto enriquecido común, como Tiptap, que descarta lo que no reconoce.
+
+**Modo HTML.** Un editor de código, por ejemplo CodeMirror 6, y la vista previa de la sección 4.
+
+**Modo Visual**
+
+1. Un analizador que conserva posiciones, por ejemplo parse5, relaciona cada elemento visible con su lugar en el código.
+2. El correo se muestra en un iframe interno donde se puede escribir.
+3. Cada edición se convierte en un cambio sobre ese fragmento del código. Lo demás no se toca (RF-45).
+4. Los bloques nuevos salen de fragmentos probados, con tablas y estilos en línea.
+5. El historial de deshacer guarda cambios del código, así que sirve para los dos modos.
+
+**Seguridad del modo Visual.** A diferencia de la vista previa, este iframe necesita ejecutar el código de edición del plugin:
+
+- Usa `sandbox="allow-scripts"`, sin `allow-same-origin`: queda aislado del plugin y del webmail.
+- Una CSP con `nonce` permite solo el script del editor. Los del correo no se ejecutan.
+- Se comunica por `postMessage`. El plugin valida cada mensaje y su origen.
+
+*Por validar:* que Bulwark permita este iframe y que la edición por fragmentos funcione bien con tablas anidadas.
+
+## 8. Permisos
 
 | Permiso | Para qué | Entrega |
 |---|---|---|
@@ -100,16 +122,16 @@ Al guardar cambios se crea el borrador nuevo primero y solo después se retira e
 
 No se piden `http:fetch`, `http:proxy` ni `httpOrigins`: el plugin no necesita la red. En el nivel privilegiado esto es una regla de nuestro código, no una barrera técnica.
 
-## 8. Seguridad
+## 9. Seguridad
 
 - El HTML del correo se trata como contenido no confiable, incluso en borradores propios.
-- Nunca se inserta en el documento del plugin. Solo se muestra en el iframe interno.
+- Nunca se inserta en el documento del plugin. Solo se muestra en los iframes internos.
 - Los enlaces de la vista previa no navegan. Su dirección se muestra como texto.
-- No se guarda contenido de correos en `api.storage`, que queda sin cifrar en el navegador. Solo se guardan preferencias.
+- No se guarda contenido de correos en `api.storage`, que queda sin cifrar en el navegador. Solo se guardan preferencias y las plantillas que el usuario cree, con un aviso de que no deben llevar datos sensibles.
 - Ningún envío ocurre sin un clic y una confirmación del usuario.
 - Dependencias mínimas, con versiones fijas en el lockfile.
 
-## 9. Manifiesto inicial
+## 10. Manifiesto inicial
 
 ```json
 {
@@ -131,11 +153,12 @@ No se piden `http:fetch`, `http:proxy` ni `httpOrigins`: el plugin no necesita l
 }
 ```
 
-## 10. Riesgos
+## 11. Riesgos
 
 | Riesgo | Respuesta |
 |---|---|
 | Una actualización de Bulwark cambia los hooks | Pruebas de extremo a extremo antes de actualizar y acción manual en la lista |
 | El nivel privilegiado da acceso completo al webmail | Código pequeño, revisión antes de instalar y ninguna conexión externa |
 | Doble envío o pérdida del borrador | Bloqueo del botón, borrador intacto hasta confirmar y mensaje claro en caso de duda |
+| El modo visual altera partes del diseño | Código como única fuente, cambios por fragmento y pruebas de ida y vuelta |
 | La vista previa difiere de Outlook o Gmail | Envío de prueba y aviso en la interfaz |

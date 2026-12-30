@@ -1,6 +1,6 @@
 # Requisitos
 
-Versión 0.1 · 30-dic-2026
+Versión 0.2 · 30-dic-2026
 
 ## 1. Objetivo
 
@@ -17,10 +17,12 @@ El usuario escribe correos comerciales con diseño: logo, tablas, botones y colo
 | CU-3 | Corregir un texto o un enlace del HTML y ver el resultado al instante |
 | CU-4 | Crear un correo nuevo a partir de un archivo `.html` |
 | CU-5 | Seguir escribiendo correos normales en el editor de Bulwark, sin interrupciones |
+| CU-6 | Redactar un correo con diseño en modo visual, sin escribir código |
+| CU-7 | Pasar del modo visual al HTML para un ajuste fino, y volver |
 
 ## 3. Fuera de alcance
 
-- Editor visual de arrastrar y soltar.
+- Lienzo libre de arrastrar y soltar. El modo visual trabaja sobre el flujo del documento y con bloques prediseñados.
 - Envíos masivos, listas de contactos y campañas.
 - Estadísticas de apertura o de clics.
 - Simular con exactitud Outlook, Gmail u otros programas.
@@ -52,9 +54,10 @@ El usuario escribe correos comerciales con diseño: logo, tablas, botones y colo
 ### 4.3 Crear o editar
 
 1. El usuario abre la página **HTML Composer** o pulsa **Editar HTML**.
-2. Completa remitente, destinatarios y asunto. Escribe, pega o importa el HTML.
-3. La vista previa se actualiza mientras escribe.
-4. Guarda el borrador, se envía una prueba o lo envía.
+2. Completa remitente, destinatarios y asunto.
+3. Empieza en blanco, con una plantilla o con un archivo `.html`.
+4. Trabaja en modo **Visual** o **HTML** y cambia entre ellos cuando quiera. Los dos muestran el mismo correo.
+5. Guarda el borrador, se envía una prueba o lo envía.
 
 ## 5. Requisitos funcionales
 
@@ -86,24 +89,48 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 | RF-16 | Guardar copia en Enviados y mover el borrador a la papelera, solo después de un envío confirmado | P1 |
 | RF-17 | Enviar una prueba solo a la dirección del propio usuario, con `[PRUEBA]` en el asunto y sin Cc ni Cco. El borrador no cambia | P1 |
 
-### Editor HTML
+### Editor: común a los dos modos
 
 | ID | Requisito | Prioridad |
 |---|---|---|
-| RF-20 | Editar el código con resaltado de sintaxis y vista previa al lado. En celular, en dos pestañas | P2 |
+| RF-20 | Cambiar entre **Visual** y **HTML** con un botón, sin perder contenido, posición ni historial de deshacer | P2 |
 | RF-21 | Importar un archivo `.html` o pegar el código | P2 |
-| RF-22 | Insertar imágenes desde el computador como `cid:` | P2 |
+| RF-22 | Insertar imágenes desde el computador como `cid:`, con texto alternativo y ancho | P2 |
 | RF-23 | Guardar el borrador sin alterar el HTML escrito | P2 |
 | RF-24 | Generar la versión en texto plano y permitir corregirla | P2 |
 | RF-25 | Avisar antes de cerrar con cambios sin guardar | P2 |
-| RF-26 | Guardar plantillas propias y crear correos a partir de ellas | P3 |
+| RF-26 | Guardar plantillas propias y crear correos a partir de ellas | P2 |
 | RF-27 | Revisar compatibilidad: CSS poco admitido, imágenes sin texto alternativo y mensajes de más de 100 KB de HTML, que Gmail puede recortar | P3 |
+
+### Editor: modo Visual (WYSIWYG)
+
+| ID | Requisito | Prioridad |
+|---|---|---|
+| RF-40 | Escribir directamente sobre el correo, tal como se verá | P2 |
+| RF-41 | Dar formato: negrita, cursiva, subrayado, tipo y tamaño de letra, color, alineación, listas y enlaces | P2 |
+| RF-42 | Insertar bloques: título, párrafo, botón, imagen, tabla, separador, columnas y firma | P2 |
+| RF-43 | Seleccionar un bloque para moverlo, duplicarlo o eliminarlo | P2 |
+| RF-44 | Editar botones e imágenes desde un panel: texto, enlace, colores, ancho y texto alternativo | P2 |
+| RF-45 | Cambiar solo lo que el usuario edita. El resto del HTML queda igual, incluidos estilos, comentarios y tablas | P2 |
+| RF-46 | Limpiar el contenido pegado desde Word, Google Docs o páginas web | P2 |
+| RF-47 | Generar HTML apto para correo: tablas y estilos en línea | P2 |
+| RF-48 | Si una parte no se puede editar en modo visual, mostrarla bloqueada y ofrecer el modo HTML. Nunca eliminarla | P2 |
+
+### Editor: modo HTML
+
+| ID | Requisito | Prioridad |
+|---|---|---|
+| RF-50 | Editar el código con resaltado de sintaxis, buscar y reemplazar | P2 |
+| RF-51 | Mostrar la vista previa al lado y actualizarla mientras se escribe. En celular, en dos pestañas | P2 |
+| RF-52 | Señalar etiquetas sin cerrar u otros errores, sin corregir el código por cuenta propia | P2 |
+| RF-53 | Ubicar en el código el elemento seleccionado en la vista previa | P3 |
 
 ### Configuración
 
 | ID | Requisito | Prioridad |
 |---|---|---|
 | RF-30 | Activar o desactivar la apertura automática de la vista previa | P1 |
+| RF-32 | Elegir el modo con que abre el editor: Visual (predeterminado) o HTML | P2 |
 | RF-31 | Interfaz en español y en inglés, según el idioma del webmail | P1 |
 
 ## 6. Requisitos no funcionales
@@ -131,3 +158,13 @@ Prioridad: **P1** primera entrega, **P2** segunda, **P3** después.
 7. Un borrador de texto simple abre en el editor de Bulwark, sin pasos adicionales.
 8. Un correo con `<script>`, `onerror` y un formulario no ejecuta ni envía nada en la vista previa.
 9. Con el plugin desactivado, Bulwark se comporta como antes.
+
+## 8. Criterios de aceptación del editor
+
+1. Un usuario redacta en modo visual un correo con logo, dos párrafos, un botón y una tabla, sin ver código, y se lo envía como prueba.
+2. Pasar de HTML a Visual y volver, sin editar nada, deja el código idéntico, carácter por carácter.
+3. Cambiar una palabra en modo visual modifica solo ese texto en el código.
+4. Un cambio hecho en un modo aparece en el otro, y deshacer funciona después de cambiar de modo.
+5. El correo recibido coincide con lo que mostraba el modo visual, salvo diferencias propias del programa que lo lee.
+6. Un correo con scripts abierto en modo visual no los ejecuta.
+7. Al guardar y volver a abrir el borrador, el HTML es el mismo.

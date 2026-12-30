@@ -1,6 +1,6 @@
 # Plan y pruebas
 
-Versión 0.1 · 30-dic-2026
+Versión 0.2 · 30-dic-2026
 
 ## 1. Fases
 
@@ -13,6 +13,8 @@ Un plugin mínimo, en un entorno local, responde estas preguntas antes de constr
 - [ ] ¿`sendRaw` conserva el cuerpo byte por byte?
 - [ ] ¿`sendRaw` respeta los controles de envío del administrador?
 - [ ] ¿`drafts.create` altera el HTML? ¿`importRaw` lo conserva?
+- [ ] ¿El iframe del modo visual permite escribir y bloquea los scripts del correo?
+- [ ] ¿Se puede cambiar una palabra dentro de tablas anidadas sin alterar el resto del código?
 - [ ] ¿Cuál es la identidad correcta para el remitente del borrador?
 
 **Resultado:** diseño técnico corregido con lo observado y decisión sobre el envío.
@@ -21,13 +23,19 @@ Un plugin mínimo, en un entorno local, responde estas preguntas antes de constr
 
 Requisitos P1. Termina cuando se cumplen los nueve [criterios de aceptación](01-requisitos.md#7-criterios-de-aceptación-de-la-primera-entrega).
 
-### Fase 2. Editor HTML
+### Fase 2. Editor de dos modos
 
-Requisitos P2: editar, importar, insertar imágenes y guardar borradores.
+Requisitos P2, en este orden:
+
+1. **2a. Modo HTML:** código con vista previa, importar, imágenes, guardar, probar y enviar.
+2. **2b. Modo Visual:** escribir, dar formato, bloques y paneles de edición.
+3. **2c. Plantillas propias.**
+
+Termina cuando se cumplen los siete [criterios de aceptación del editor](01-requisitos.md#8-criterios-de-aceptación-del-editor).
 
 ### Fase 3. Mejoras
 
-Requisitos P3: plantillas propias y revisión de compatibilidad.
+Requisitos P3: revisión de compatibilidad y ubicación en el código del elemento seleccionado.
 
 ## 2. Estructura del repositorio
 
@@ -54,10 +62,12 @@ La compilación usa esbuild, igual que `plugin-template` de Bulwark.
 - Resolución de `cid:`, incluidos los que no tienen archivo.
 - Cambio de encabezados: el cuerpo no varía, `Bcc` desaparece y los demás encabezados se conservan.
 - Doble clic y fallas de envío.
+- Ida y vuelta entre modos: sin ediciones, el código queda idéntico con todos los correos de ejemplo.
+- Edición por fragmentos: solo cambia el texto editado.
 
 **De extremo a extremo (Playwright)**, contra Bulwark y Stalwart en Docker:
 
-- Los nueve criterios de aceptación.
+- Los nueve criterios de la primera entrega y los siete del editor.
 - Comparación de huellas entre el borrador y el mensaje recibido.
 
 **Correos de ejemplo**
@@ -69,6 +79,7 @@ La compilación usa esbuild, igual que `plugin-template` de Bulwark.
 | `simple-html.eml` | Negritas y enlaces, sin diseño |
 | `missing-cid.eml` | Una imagen `cid:` sin archivo |
 | `bcc-unsubscribe.eml` | Cco y `List-Unsubscribe` |
+| `nested-tables.eml` | Tablas anidadas, comentarios condicionales de Outlook y `<style>` |
 | `hostile.eml` | Scripts, `onerror`, formulario e iframe |
 | `utf8.eml` | Tildes, eñes y emojis en asunto y cuerpo |
 
@@ -94,6 +105,7 @@ Las pruebas usan solo cuentas locales y direcciones `example.com`. Nunca envían
 
 | # | Decisión | Fecha |
 |---|---|---|
+| D-6 | El editor tiene dos modos, Visual (WYSIWYG) y HTML, sobre el mismo correo | 30-dic-2026 |
 | D-1 | Se acepta el nivel privilegiado para enviar el original sin cambios, con dos condiciones: que la fase 0 confirme que el correo sale idéntico y que se revise el código antes de instalarlo | 30-dic-2026 |
 
 ### Pendientes

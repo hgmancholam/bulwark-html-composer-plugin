@@ -14,7 +14,7 @@ El mismo mensaje se ve bien en modo lectura. El problema está en el editor, no 
 
 1. **Vista previa fiel** del borrador, en ancho de computador y de celular.
 2. **Enviar tal cual:** sale el mensaje guardado, sin pasar por el editor.
-3. **Editor HTML** con el código a un lado y el resultado al otro.
+3. **Editor con dos modos** sobre el mismo correo: **Visual** (WYSIWYG), para escribir y dar formato sin ver código, y **HTML**, con el código a un lado y el resultado al otro.
 
 ## Documentación
 
