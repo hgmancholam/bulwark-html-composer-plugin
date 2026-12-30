@@ -124,6 +124,7 @@ Follow the [installation guide](06-installation-guide.md). An uploaded plugin is
 
 | # | Decision | Date |
 |---|---|---|
+| D-15 | The plugin is also submitted to Bulwark's extension directory, with its permissions explained in the README. A reviewer decides whether the privileged tier is accepted; if not, D-4 stands. The build is not minified and leaves the ZIP out of `dist/` | 2026-12-30 |
 | D-14 | The HTML view uses CodeMirror 6 (MIT) for colors, completion, errors and find and replace. It passes Bulwark's upload check | 2026-12-30 |
 | D-13 | The editor is our own, without Jodit or DOMPurify. It replaces D-8 and closes D-12. It edits the source as text, in frames where scripts are off | 2026-12-30 |
 | D-11 | Phase 1 is built without Jodit or DOMPurify, while Bulwark's maintainers are asked about the upload check that blocks them | 2026-12-30 |

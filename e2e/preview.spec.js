@@ -90,7 +90,8 @@ test('the message list opens the preview, in Spanish', async ({ page }) => {
 });
 
 test('a phone shows the preview as a page', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
+  // Tall, for the same reason as in playwright.config.js.
+  await page.setViewportSize({ width: 390, height: 2400 });
   await drafts(page);
   await row(page, subjects.design).click();
   await page.waitForURL(/\/apps\/html-composer\/preview\//);

@@ -16,6 +16,29 @@ The same message looks fine in reading mode. The problem is in the editor, not i
 2. **Send as is:** the saved message goes out without passing through the editor.
 3. **Editor with two modes** over the same email: **Visual** (WYSIWYG), to write and format without seeing code, and **HTML**, with the code on one side and the result on the other.
 
+## Permissions
+
+The plugin asks only for what it uses. It makes no network requests of its own and has no telemetry.
+
+**Why the privileged tier:** Bulwark cleans the HTML that a normal plugin saves or sends, which removes `<head>`, `<style>` and Outlook comments. The calls that keep every byte (`sendRaw`, `submitRaw` and `importRaw`) work only in the privileged tier, and that tier requires `crypto:full`. The plugin does not read keys or use any encryption function.
+
+| Permission | Used to |
+|---|---|
+| `email:raw-send` | Save and send the message without changing it |
+| `crypto:full` | Required by the privileged tier; not used otherwise |
+| `email:read` | Read the draft and find the Drafts and Trash folders |
+| `email:blob-read` | Read the draft's original source, with its images |
+| `email:send` | Open designed drafts in the preview instead of Bulwark's editor, and protect the original before Bulwark saves over it |
+| `email:write` | Move a sent or discarded draft to the trash, and keep its tags |
+| `identity:read` | Choose the sender |
+| `compose:open` | Continue in Bulwark's editor |
+| `settings:read` | List the user's tags |
+| `ui:message-list` | **Preview design** and **Edit design** in the message list |
+| `ui:app-page` | The editor and preview pages |
+| `ui:composer-toolbar` | The **HTML editor** button in Bulwark's editor |
+
+Sending from the plugin skips some of Bulwark's checks. Read the [installation guide](docs/06-installation-guide.md) before installing.
+
 ## Documentation
 
 | Document | Contents |

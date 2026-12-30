@@ -20,10 +20,10 @@ Classification labels still apply. The plugin always shows every recipient and a
 ```sh
 npm ci
 npm test
-npm run build
+npm run zip
 ```
 
-The result is `dist/html-composer.zip`.
+The result is `html-composer.zip`.
 
 ## 3. Install for one user first
 
