@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- Scheduling looks and works like in Bulwark's editor: Send and its arrow are one button, with the usual times in one click, or any date and time.
+
 ## 1.1.0
 
 - Icon, banner and screenshots for the marketplace.
