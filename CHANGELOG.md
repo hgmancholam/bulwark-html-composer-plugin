@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- Icon, banner and screenshots for the marketplace.
+
 ## 1.0.0
 
 First public version.

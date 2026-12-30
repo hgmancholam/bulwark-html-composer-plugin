@@ -169,7 +169,7 @@ When saving changes, the new draft is created first and only then is the previou
 {
   "id": "html-composer",
   "name": "HTML Composer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Giovanny Manchola",
   "type": "ui-extension",
   "tier": "privileged",
