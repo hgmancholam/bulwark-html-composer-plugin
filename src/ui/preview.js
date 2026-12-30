@@ -133,11 +133,12 @@ function DraftPage({ emailId, accountId }) {
   const normal = async () => {
     if (await confirmNormalEditor(api)) await openNormally(api, { emailId, accountId });
   };
-  return h('div', { style: { height: '100%', padding: 16, boxSizing: 'border-box' } },
-    h(Preview, draft,
-      h(Row, { justify: 'end' },
-        h(Button, { variant: 'ghost', disabled: draft.busy, onClick: normal }, t('button.normal')),
-        h(Button, { icon: 'send', busy: draft.busy, disabled: !draft.message, onClick: draft.send }, t('button.send')))));
+  // Actions on top: at the bottom Bulwark's messages would cover them.
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, height: '100%', padding: 16, boxSizing: 'border-box' } },
+    h(Row, { justify: 'end' },
+      h(Button, { variant: 'ghost', disabled: draft.busy, onClick: normal }, t('button.normal')),
+      h(Button, { icon: 'send', busy: draft.busy, disabled: !draft.message, onClick: draft.send }, t('button.send'))),
+    h('div', { style: { flex: 1, minHeight: 0 } }, h(Preview, draft)));
 }
 
 export function PreviewPage({ path }) {

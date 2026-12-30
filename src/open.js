@@ -1,4 +1,5 @@
 import { hasDesign } from './lib/detect.js';
+import { parseMessage } from './lib/message.js';
 
 export const PAGE = 'preview';
 const ALLOWED_KEY = 'openNormally';
@@ -33,6 +34,9 @@ export async function openNormally(api, { emailId, accountId }) {
 
 export function createOpener(api) {
   let opened = null;
+  // Drafts the user chose to edit in Bulwark's editor, and composers already checked.
+  const accepted = new Set();
+  const checked = new Set();
 
   /** Resolves to true when the user chose Bulwark's editor. */
   async function showPreview(draft) {
@@ -60,7 +64,11 @@ export function createOpener(api) {
     /** Notes a designed draft; this hook cannot stop the editor. */
     async onBeforeEditDraft(email) {
       opened = null;
-      if (!api.plugin.settings.autoPreview || !hasDesign(htmlOf(email)) || (await wasAllowed(email.id))) return;
+      if (!api.plugin.settings.autoPreview || !hasDesign(htmlOf(email))) return;
+      if (await wasAllowed(email.id)) {
+        accepted.add(email.id);
+        return;
+      }
       opened = { emailId: email.id, accountId: email.sourceAccountId, to: emailsOf(email.to), subject: email.subject ?? '', at: Date.now() };
     },
 
@@ -86,10 +94,40 @@ export function createOpener(api) {
       });
       try {
         // If the preview fails, the error reaches Bulwark and its editor opens.
-        return (await Promise.race([choice, limit])) ? undefined : false;
+        if (!(await Promise.race([choice, limit]))) return false;
+        accepted.add(emailId);
       } finally {
         clearTimeout(timer);
       }
+    },
+
+    /**
+     * Keeps a copy of a designed draft that Bulwark's editor is about to
+     * replace without the user having chosen that editor: it opened before
+     * the plugin started, or came back after a reload.
+     */
+    async onBeforeDraftAutoSave({ composerId, draftId }) {
+      if (checked.has(composerId)) return;
+      checked.add(composerId);
+      if (!draftId || accepted.has(draftId) || !api.plugin.settings.autoPreview) return;
+      let raw;
+      try {
+        raw = await api.email.getRaw(draftId);
+        if (!hasDesign((await parseMessage(raw)).html)) return;
+      } catch (error) {
+        // It may be an ordinary draft: skipping its saves could lose text.
+        api.log.warn(`Could not check draft ${draftId}: ${error.message}`);
+        return;
+      }
+      try {
+        await api.jmap.importRaw(raw, ['drafts'], { keywords: { $draft: true, $seen: true } });
+      } catch (error) {
+        checked.delete(composerId);
+        api.toast.error(api.i18n.t('copy.failed', { reason: error.message }));
+        return false;
+      }
+      // Not awaited: the save waits for this hook.
+      api.ui.alert({ title: api.i18n.t('copy.title'), message: api.i18n.t('copy.message') }).catch(() => {});
     },
 
     async onAction({ surface, actionId, context }) {

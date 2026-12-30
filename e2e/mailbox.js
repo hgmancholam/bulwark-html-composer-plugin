@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs';
+import { expect } from '@playwright/test';
+
+const SERVER = 'http://localhost:3100'; // Never a real server.
+
+/** Direct access to a local mailbox, to check what really arrived. */
+async function mailbox(user) {
+  const headers = { Authorization: `Basic ${btoa(`${user}@example.org:test-pass-123`)}` };
+  const account = (await (await fetch(`${SERVER}/.well-known/jmap`, { headers })).json()).primaryAccounts['urn:ietf:params:jmap:mail'];
+  const call = async (method, args) => {
+    const body = JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'], methodCalls: [[method, { accountId: account, ...args }, '0']] });
+    return (await (await fetch(`${SERVER}/jmap/`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body })).json()).methodResponses[0][1];
+  };
+  const folders = (await call('Mailbox/get', {})).list;
+  const folder = (role) => folders.find((each) => each.role === role).id;
+  return {
+    async addDraft(source) {
+      const { blobId } = await (await fetch(`${SERVER}/jmap/upload/${account}/`, { method: 'POST', headers: { ...headers, 'Content-Type': 'message/rfc822' }, body: source })).json();
+      const { created } = await call('Email/import', { emails: { draft: { blobId, mailboxIds: { [folder('drafts')]: true }, keywords: { $draft: true, $seen: true } } } });
+      expect(created?.draft).toBeTruthy();
+    },
+    /** Deletes the messages with this subject from every folder. */
+    async remove(subject) {
+      const { ids } = await call('Email/query', { filter: { subject }, limit: 100 });
+      const { list } = await call('Email/get', { ids, properties: ['subject'] });
+      await call('Email/set', { destroy: list.filter((email) => email.subject === subject).map((email) => email.id) });
+    },
+    /** The sources of the messages with this subject in a folder. */
+    async find(role, subject) {
+      const { ids } = await call('Email/query', { filter: { inMailbox: folder(role) }, sort: [{ property: 'receivedAt', isAscending: false }], limit: 100 });
+      const { list } = await call('Email/get', { ids, properties: ['subject', 'blobId'] });
+      return Promise.all(list.filter((email) => email.subject === subject).map(async ({ blobId }) => (await fetch(`${SERVER}/jmap/download/${account}/${blobId}/m.eml?accept=message/rfc822`, { headers })).text()));
+    },
+  };
+}
+
+export const head = (source) => source.slice(0, source.indexOf('\r\n\r\n'));
+export const body = (source) => source.slice(source.indexOf('\r\n\r\n')).trimEnd();
+
+const created = [];
+
+/** Deletes what the tests of this file created, so the samples stay in view. */
+export async function cleanUp() {
+  for (const { subject, ...boxes } of created.splice(0)) await Promise.all(Object.values(boxes).map((box) => box.remove(subject)));
+}
+
+/** A new draft of the newsletter sample: Bcc, List-Unsubscribe, images and plain text. */
+export async function newDraft() {
+  const subject = `Send test ${crypto.randomUUID()}`;
+  const source = readFileSync('test/fixtures/bcc-unsubscribe.eml', 'latin1')
+    .replace(/^Subject: .*$/m, `Subject: ${subject}`)
+    .replace(/^Message-ID: .*$/m, `Message-ID: <${crypto.randomUUID()}@example.org>`);
+  const alice = await mailbox('alice');
+  await alice.addDraft(source);
+  const [bob, carol] = [await mailbox('bob'), await mailbox('carol')];
+  created.push({ subject, alice, bob, carol });
+  return { subject, source, alice, bob, carol };
+}

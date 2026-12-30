@@ -6,6 +6,7 @@ const draft = (html, extra) => ({
   htmlBody: [{ partId: '1', type: 'text/html' }], bodyValues: { 1: { value: html } }, ...extra,
 });
 const DESIGN = '<table><tr><td>x</td></tr></table>';
+const source = (html) => new TextEncoder().encode(`Subject: x\r\nContent-Type: text/html\r\n\r\n${html}`).buffer;
 const compose = { mode: 'new', to: ['bob@example.org'], cc: [], subject: 'Offer', body: 'x' };
 
 let api, stored, answer, opener;
@@ -17,8 +18,11 @@ beforeEach(() => {
     i18n: { t: (key) => key },
     plugin: { settings: { autoPreview: true } },
     storage: { get: async (key) => stored.get(key) ?? null, set: async (key, value) => void stored.set(key, value), remove: async (key) => void stored.delete(key) },
-    toast: { info: vi.fn() },
-    ui: { openDialog: vi.fn((options) => answer(options)), confirm: vi.fn(async () => true), setPages: vi.fn(), openPage: vi.fn(async () => true), openEmail: vi.fn() },
+    toast: { info: vi.fn(), error: vi.fn() },
+    log: { warn: vi.fn() },
+    email: { getRaw: vi.fn(async () => source(DESIGN)) },
+    jmap: { importRaw: vi.fn(async () => 'copy') },
+    ui: { openDialog: vi.fn((options) => answer(options)), confirm: vi.fn(async () => true), alert: vi.fn(async () => {}), setPages: vi.fn(), openPage: vi.fn(async () => true), openEmail: vi.fn() },
   };
   opener = createOpener(api);
 });
@@ -100,4 +104,46 @@ test('the list action previews the message', async () => {
   answer = async () => 'normal';
   await opener.onAction({ surface: 'message-row-actions', actionId: 'preview', context: { emailId: 'd9' } });
   expect(api.ui.openEmail).toHaveBeenCalledWith({ id: 'd9' });
+});
+
+const save = (composerId = 'c1', draftId = 'd1') => opener.onBeforeDraftAutoSave({ composerId, draftId, htmlBody: 'changed' });
+
+test('keeps the original once before an unchosen editor replaces it', async () => {
+  expect(await save()).toBeUndefined();
+  expect(await save('c1', 'd2')).toBeUndefined();
+  expect(api.jmap.importRaw).toHaveBeenCalledTimes(1);
+  const [raw, folders] = api.jmap.importRaw.mock.calls[0];
+  expect(Buffer.from(raw)).toEqual(Buffer.from(source(DESIGN)));
+  expect(folders).toEqual(['drafts']);
+  expect(api.ui.alert).toHaveBeenCalledTimes(1);
+});
+
+test('does not replace the original when it cannot be copied, and tries again', async () => {
+  api.jmap.importRaw.mockRejectedValueOnce(new Error('quota'));
+  expect(await save()).toBe(false);
+  expect(await save()).toBeUndefined();
+  expect(api.jmap.importRaw).toHaveBeenCalledTimes(2);
+});
+
+test('makes no copy of new messages, ordinary drafts or unreadable ones', async () => {
+  await opener.onBeforeDraftAutoSave({ composerId: 'new' });
+  await save('new', 'd1');
+  api.email.getRaw.mockResolvedValueOnce(source('<p>Hello</p>'));
+  await save('plain');
+  api.email.getRaw.mockRejectedValueOnce(new Error('other account'));
+  expect(await save('unreadable')).toBeUndefined();
+  api.plugin.settings.autoPreview = false;
+  await save('off');
+  expect(api.jmap.importRaw).not.toHaveBeenCalled();
+});
+
+test('makes no copy when the user chose the normal editor', async () => {
+  answer = async () => 'normal';
+  await open();
+  await save('c1');
+  answer = async () => null;
+  await openNormally(api, { emailId: 'd2' });
+  await open(draft(DESIGN, { id: 'd2' }));
+  await save('c2', 'd2');
+  expect(api.jmap.importRaw).not.toHaveBeenCalled();
 });
