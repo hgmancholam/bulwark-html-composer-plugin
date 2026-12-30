@@ -118,10 +118,11 @@ When saving changes, the new draft is created first and only then is the previou
 
 **Visual mode security.** The frame uses `sandbox="allow-same-origin"` without `allow-scripts`: the plugin can reach into it, but nothing in it can run, in any browser. Its policy also blocks scripts and every outside resource, and it is set before the email is put in. Scripts, frames, forms' submissions, `<base>`, `<meta http-equiv>` and `on…` attributes are removed from the copy as a second lock; the source keeps them. Clicks never follow links. Tested in Chromium, Firefox and WebKit with hostile emails.
 
-**Leaving the page.** Plugins cannot close their page. **Exit** saves and shows the draft in the mail, **Preview** saves and opens the preview dialog over the editor, and **Use the traditional editor** saves and shows the draft, whose next opening goes to Bulwark's editor. After a save the page's address still has the first id, so `savedAs` in `api.storage` leads a reload to the newest version.
+**Leaving the page.** Plugins cannot close their page. **Exit** saves and shows the draft in the mail, **Preview** saves and opens the preview dialog over the editor, and **Use the traditional editor** saves and shows the draft, whose next opening goes to Bulwark's editor. **Open in a new tab** saves, opens the editor there and leaves this one, so only one tab holds the draft. **Discard draft** asks first and moves it to the trash. **Expand** only hides the fields: in a real full screen, Bulwark's confirmations would stay behind. After a save the page's address still has the first id, so `savedAs` in `api.storage` leads a reload to the newest version.
 
 **Limits**
 
+- **Schedule send** hands the time to `sendRaw` (`delayedUntil`). The mail server must allow it; if not, nothing is sent and the user is told.
 - **Options** has the read receipt and the priority. Delivery notification and required TLS are not possible: `sendRaw` does not take them.
 - A button's copy for Outlook, inside a conditional comment, is not shown. The editor warns when a changed link also appears there.
 - Text directly beside a table in the same cell is locked.

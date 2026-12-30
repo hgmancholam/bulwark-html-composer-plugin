@@ -42,7 +42,14 @@ async function copyTags(api, { emailId, accountId }, sent) {
 }
 
 /** Resolves to whether the draft left its folder. */
-export async function moveToTrash(api, { emailId }, accountId) {
+export async function moveToTrash(api, draft, accountId) {
+  if (await tryTrash(api, draft, accountId)) return true;
+  // A tab just opened may not know its folders yet.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  return tryTrash(api, draft, accountId);
+}
+
+async function tryTrash(api, { emailId }, accountId) {
   try {
     const before = await api.email.get(emailId, accountId);
     for (const { id, role } of await api.mailboxes.list()) {
@@ -123,9 +130,10 @@ export async function sendTest(api, draft, { raw, message }) {
 /**
  * Sends the draft exactly as saved, after the user confirms. `raw` and
  * `message` are what the preview shows. Resolves to 'sent', 'changed' (the
- * draft is not the one shown), or 'stopped', once the user knows why.
+ * draft is not the one shown), or 'stopped', once the user knows why. `at` is
+ * a later Date to send it.
  */
-export async function sendAsIs(api, draft, { raw, message }) {
+export async function sendAsIs(api, draft, { raw, message }, at) {
   const t = api.i18n.t;
   const { addresses, invalid } = recipientsOf(message);
   if (invalid.length > 0) return stop(api, t('send.invalid', { list: invalid.join(', ') }));
@@ -144,7 +152,9 @@ export async function sendAsIs(api, draft, { raw, message }) {
   }
   if (!identity) return noIdentity(api, sender);
 
+  const when = at?.toLocaleString(api.i18n.locale);
   const items = [
+    ...(at ? [t('send.at', { date: when })] : []),
     `${t('preview.from')}: ${sender}`,
     ...['to', 'cc', 'bcc'].flatMap((key) => addressLines(t(`preview.${key}`), recipientsOf(message, [key]).addresses)),
     `${t('preview.subject')}: ${message.subject || t('preview.noSubject')}`,
@@ -154,11 +164,11 @@ export async function sendAsIs(api, draft, { raw, message }) {
   let bytes;
   for (;;) {
     const confirmed = await api.ui.confirm({
-      title: t(earlier ? 'send.againTitle' : 'send.title'),
+      title: t(earlier ? 'send.againTitle' : at ? 'send.laterTitle' : 'send.title'),
       message: earlier ? t(earlier.state === 'sent' ? 'send.alreadySent' : 'send.maybeSent', { date: new Date(earlier.at).toLocaleString(api.i18n.locale) }) : undefined,
       items,
-      detail: t('send.noUndo'),
-      confirmLabel: t(earlier ? 'send.again' : 'send.confirm'),
+      detail: t(at ? 'send.undoLater' : 'send.noUndo'),
+      confirmLabel: t(earlier ? 'send.again' : at ? 'send.later' : 'send.confirm'),
       cancelLabel: t('normal.cancel'),
     });
     if (!confirmed) return 'stopped';
@@ -166,7 +176,7 @@ export async function sendAsIs(api, draft, { raw, message }) {
       // Read last, so nothing can change between the check and the send.
       const current = await api.email.getRaw(draft.emailId, draft.accountId);
       if (!sameBytes(current, raw)) return 'changed';
-      bytes = prepareSend(current, { now: new Date(), messageId: await messageIdFor(current, sender) });
+      bytes = prepareSend(current, { now: at ?? new Date(), messageId: await messageIdFor(current, sender) });
       const latest = await api.storage.get(keyOf(draft));
       if (latest?.at !== earlier?.at || latest?.state !== earlier?.state) {
         // Another tab sent it while this confirmation was open: ask again.
@@ -182,7 +192,7 @@ export async function sendAsIs(api, draft, { raw, message }) {
 
   let result;
   try {
-    result = await api.jmap.sendRaw(bytes, identity.id, { envelopeRecipients: addresses });
+    result = await api.jmap.sendRaw(bytes, identity.id, { envelopeRecipients: addresses, ...(at && { delayedUntil: at.toISOString() }) });
   } catch (error) {
     if (error.code === 'send_unconfirmed') {
       await api.ui.alert({ title: t('send.unknownTitle'), message: t('send.unknown') });
@@ -201,6 +211,6 @@ export async function sendAsIs(api, draft, { raw, message }) {
   if (refused.length > 0) await api.ui.alert({ title: t('send.partly'), message: [t('send.refused'), ...refused].join('\n') });
   if (!moved) await api.ui.alert({ title: t('send.sent'), message: t('send.draftKept') });
   if (!tagged) api.toast.warning(t('send.tagsLost'));
-  if (moved && refused.length === 0) api.toast.success(t('send.sent'));
+  if (moved && refused.length === 0) api.toast.success(at ? t('send.scheduled', { date: when }) : t('send.sent'));
   return 'sent';
 }

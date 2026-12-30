@@ -65,6 +65,7 @@ To write every new message this way, each user can turn on **Use HTML Composer f
 
 - **Save before leaving the page.** Unsaved changes are kept in that browser and offered the next time, but not on other devices. **On a shared computer, save or discard them:** they stay there unencrypted, even after signing out.
 - Each save puts the previous version in the trash. **Exit**, **Preview** and **Use the traditional editor** save first.
+- A scheduled email can be cancelled in Bulwark's **Scheduled** folder until its time.
 - **Options** has no delivery notification or required TLS. Use the traditional editor for those.
 - Images on the user's computer are not sent with an imported file. Use **Insert image**.
 - **Wait a second after the page loads before opening a designed draft.** Until the plugin starts, Bulwark's own editor opens. If the user then edits, the plugin keeps a copy of the original in Drafts and says so. A save made before the plugin starts is not covered.

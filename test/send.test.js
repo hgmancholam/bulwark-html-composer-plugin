@@ -191,3 +191,12 @@ test('the copy in Sent gets the tags of the draft, and only them', async () => {
   expect(await send()).toBe('sent');
   expect(api.toast.warning).toHaveBeenCalledWith('send.tagsLost');
 });
+
+test('a scheduled send asks with its date and hands it to the server', async () => {
+  const at = new Date('2030-01-02T10:00:00Z');
+  await sendAsIs(api, draft, { raw: current, message: await parseMessage(current) }, at);
+  expect(api.ui.confirm.mock.calls[0][0]).toMatchObject({ title: 'send.laterTitle', confirmLabel: 'send.later' });
+  const [bytes, , options] = api.jmap.sendRaw.mock.calls[0];
+  expect(options.delayedUntil).toBe('2030-01-02T10:00:00.000Z');
+  expect(text(bytes)).toContain('Date: Wed, 02 Jan 2030 10:00:00 +0000');
+});

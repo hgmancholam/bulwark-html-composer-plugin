@@ -53,15 +53,14 @@ function person({ name = '', address }) {
   return `${/^[\x20-\x7e]{1,60}$/.test(text) && !text.includes('=?') ? `"${text.replace(/["\\]/g, '\\$&')}"` : words(text)} <${address}>`;
 }
 
+/** Each person typed in a field, in order, and whether the address can be used. */
+export const splitPeople = (text) =>
+  addressParser(text.replace(/\s*\n\s*/g, ' '), { flatten: true }).map(({ name, address }) => ({ name, address, valid: isAddress(address) && /^[\x21-\x7e]+$/.test(address) }));
+
 /** The people typed in a field. `invalid` lists what has no usable address. */
 export function readPeople(text) {
-  const people = [];
-  const invalid = [];
-  for (const { name, address } of addressParser(text.replace(/\s*\n\s*/g, ' '), { flatten: true })) {
-    if (isAddress(address) && /^[\x21-\x7e]+$/.test(address)) people.push({ name, address });
-    else invalid.push(address || name);
-  }
-  return { people, invalid };
+  const all = splitPeople(text);
+  return { people: all.filter(({ valid }) => valid).map(({ name, address }) => ({ name, address })), invalid: all.filter(({ valid }) => !valid).map(({ name, address }) => address || name) };
 }
 
 export const writePeople = (list) => [list ?? []].flat().flatMap((entry) => entry.group ?? entry).map(({ name, address }) => (name ? `"${name.replace(/["\\]/g, '\\$&')}" <${address}>` : address)).join(', ');

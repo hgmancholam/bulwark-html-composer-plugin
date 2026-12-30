@@ -46,6 +46,12 @@ export const askPreview = (api, draft) => api.ui.openDialog({ title: api.i18n.t(
 /** Plugins cannot close their page; showing the draft in the mail leaves it. */
 export const showInMail = (api, { emailId, accountId }) => api.ui.openEmail({ id: emailId, ...(accountId && { accountId }) });
 
+/** Opens the draft's editor in a new tab. Bulwark lets a plugin open tabs, not windows. */
+export const openInTab = (api, { emailId, accountId }) => {
+  const [base] = window.parent.location.pathname.split('/apps/');
+  return api.ui.openExternalUrl(`${window.parent.location.origin}${base}/apps/html-composer/${EDITOR}/${[emailId, accountId].filter(Boolean).join('/')}`);
+};
+
 /** Asks before Bulwark's editor opens a designed draft. */
 export function confirmNormalEditor(api) {
   const t = api.i18n.t;

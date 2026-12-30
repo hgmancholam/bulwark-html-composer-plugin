@@ -229,6 +229,75 @@ test('keeps the options and tags of the email', async ({ page }) => {
   await expect(frame.getByRole('button', { name: 'Tags (1)' })).toBeVisible();
 });
 
+test('recipients become chips', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  const to = frame.getByLabel('To', { exact: true });
+  await to.click();
+  await page.keyboard.type('"Doe, Bob" <bob@example.org>,carol@example.org, dan');
+  await page.keyboard.press('Enter');
+  await expect(frame.getByText('Doe, Bob', { exact: true })).toBeVisible();
+  await expect(frame.getByTitle('This address cannot be used')).toHaveText('dan');
+  await page.screenshot({ path: '.local/chips.png' });
+  await button(frame, 'Remove dan').click();
+  await to.click();
+  await page.keyboard.press('Backspace');
+  await expect(to).toHaveValue('carol@example.org');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('alice@example.org');
+  await save(frame);
+  const [saved] = await alice.find('drafts', subject);
+  expect(head(saved)).toContain('To: "Doe, Bob" <bob@example.org>,\r\n alice@example.org');
+});
+
+test('schedules an email', async ({ page }) => {
+  const { subject, alice, bob } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  await frame.getByLabel('To', { exact: true }).fill('bob@example.org');
+  await button(frame, 'More ways to send').click();
+  await page.getByRole('menuitem', { name: 'Schedule send…' }).click();
+  const at = new Date(Date.now() + 20 * 3600_000);
+  await frame.getByLabel('Send on').fill(new Date(at - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
+  await button(frame, 'Schedule').click();
+  await expect(page.getByText('Will be sent:')).toBeVisible();
+  await button(page.getByRole('dialog'), 'Schedule').click();
+  await expect(frame.getByText('Scheduled for')).toBeVisible();
+  expect(await alice.find('drafts', subject)).toHaveLength(0);
+  expect(await bob.find('inbox', subject)).toHaveLength(0);
+  const [sendAt, ...more] = await alice.cancelScheduled(subject);
+  expect(more).toHaveLength(0);
+  expect(Math.abs(new Date(sendAt) - at)).toBeLessThan(120_000);
+});
+
+test('expands, moves to a new tab, and discards', async ({ page }) => {
+  const { subject, alice } = await newDraft();
+  await drafts(page);
+  await editFromPreview(page, subject);
+  const frame = frameOf(page);
+  // A click while the page is still loading can get lost.
+  await expect(async () => {
+    await button(frame, 'Expand').click({ timeout: 2000 });
+    await expect(frame.getByLabel('Subject')).toBeHidden({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+  await page.screenshot({ path: '.local/wide.png' });
+  await button(frame, 'Show the fields').click();
+  const [tab] = await Promise.all([page.waitForEvent('popup'), button(frame, 'Open in a new tab').click()]);
+  await expect(page).not.toHaveURL(/html-composer/);
+  const other = frameOf(tab);
+  await expect(other.getByLabel('Subject')).toHaveValue(subject, { timeout: 15_000 });
+  await other.getByLabel('Subject').fill('changed');
+  await button(other, 'Discard draft').click();
+  await button(tab.getByRole('dialog'), 'Discard').click();
+  await expect(other.getByText('Draft discarded')).toBeVisible();
+  expect(await alice.find('drafts', subject)).toHaveLength(0);
+  expect(await alice.find('trash', subject)).toHaveLength(1);
+  await tab.waitForTimeout(1000);
+  await tab.reload();
+  await expect(other.getByText('unsaved changes')).toHaveCount(0);
+});
+
 test('embeds an image and attaches a file', async ({ page }) => {
   const { subject, alice } = await track();
   const frame = await newEmail(page);

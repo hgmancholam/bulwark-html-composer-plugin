@@ -3,19 +3,21 @@ import { Alert, Button, Chip, EmptyState, ErrorState, Field, FileButton, Input, 
 import { createElement as h, useEffect, useMemo, useRef, useState } from 'react';
 import { decode, newDoc, newestOf, openDraft, saveDraft } from '../edit.js';
 import { forDisplay, previewDocument, toDataUrl } from '../lib/display.js';
+import { splitPeople, writePeople } from '../lib/build.js';
 import { parseMessage } from '../lib/message.js';
 import { format } from '../lib/format.js';
 import { lineOf, scan, toText, unreachableImages } from '../lib/source.js';
 import { dropUnsaved, findUnsaved, keepUnsaved } from '../lib/unsaved.js';
 import { createVisual, isSafeLink, VISUAL_FRAME } from '../lib/visual.js';
-import { accountOf, askPreview, confirmNormalEditor, openNormally, showInMail, writeNormally } from '../open.js';
-import { sendAsIs, sendTest, TAG } from '../send.js';
+import { accountOf, askPreview, confirmNormalEditor, openInTab, openNormally, showInMail, writeNormally } from '../open.js';
+import { moveToTrash, sendAsIs, sendTest, TAG } from '../send.js';
 import { Code } from './code.js';
 import { Warnings } from './preview.js';
 
 const t = (key, vars) => api.i18n.t(key, vars);
 const IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
 const SHOWN_PROBLEMS = 5;
+const labelled = { display: 'grid', gridTemplateColumns: '60px minmax(0, 1fr)', alignItems: 'center', gap: 8, fontSize: 13 };
 const column = { display: 'flex', flexDirection: 'column', gap: 12 };
 
 /** The value, once it stops changing. */
@@ -132,6 +134,51 @@ function Selection({ selection, visual, addFile }) {
     !editable && !image && h(Text, { size: 'sm', tone: 'muted' }, t('edit.locked')));
 }
 
+// An address that cannot be used stays as it was typed, so nothing is lost.
+const textOf = ({ name, address, valid }) => (valid ? writePeople([{ name, address }]) : [name, address].filter(Boolean).join(' '));
+
+/** A field of recipients: each complete one becomes a chip. `value` is always the whole text. */
+function People({ label, value, onChange }) {
+  const [people, setPeople] = useState(() => splitPeople(value));
+  const [typed, setTyped] = useState('');
+  const put = (next, text) => {
+    setPeople(next);
+    setTyped(text);
+    onChange([...next.map(textOf), text.trim()].filter(Boolean).join(', '));
+  };
+  const add = () => typed.trim() && put([...people, ...splitPeople(typed)], '');
+  const type = (text) => {
+    const found = /[,;]\s*$/.test(text) ? splitPeople(text.replace(/[,;]\s*$/, '')) : [];
+    // "Doe, John" is still a name: only complete addresses are taken.
+    if (found.length > 0 && found.every(({ valid }) => valid)) put([...people, ...found], '');
+    else put(people, text);
+  };
+  const keys = (event) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      add();
+    } else if (event.key === 'Backspace' && !typed && people.length > 0) {
+      event.preventDefault();
+      put(people.slice(0, -1), textOf(people.at(-1)));
+    }
+  };
+  return h('div', { style: labelled }, label,
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minWidth: 0 } },
+      people.map((person, i) => {
+        const name = person.name || person.address;
+        return h(Chip, {
+          key: i,
+          label: person.valid ? name : textOf(person),
+          icon: person.valid ? undefined : 'alert-triangle',
+          title: person.valid ? textOf(person) : t('edit.badAddress'),
+          removeLabel: t('edit.remove', { name }),
+          onRemove: () => put(people.filter((each) => each !== person), typed),
+        });
+      }),
+      h('div', { style: { flex: '1 1 140px', minWidth: 0 } }, h(Input, { 'aria-label': label, value: typed, onChange: (event) => type(event.target.value), onKeyDown: keys, onBlur: add }))));
+}
+
 const counted = (label, n) => (n > 0 ? `${label} (${n})` : label);
 
 /** The read receipt and priority of Bulwark's editor. A plugin's send cannot ask for the others. */
@@ -232,7 +279,7 @@ function useDoc(first, me) {
 
   // Closing the page gives no warning, so what is not saved is kept here.
   const keep = () => {
-    if (now.current !== saved.current && now.current !== first.doc) keepUnsaved(keyFor(now.current), now.current).catch((error) => api.log.warn(`Could not keep unsaved changes: ${error?.message}`));
+    if (!finished.current && now.current !== saved.current && now.current !== first.doc) keepUnsaved(keyFor(now.current), now.current).catch((error) => api.log.warn(`Could not keep unsaved changes: ${error?.message}`));
   };
   useEffect(() => {
     if (!dirty) return undefined;
@@ -240,7 +287,7 @@ function useDoc(first, me) {
     return () => clearTimeout(timer);
   }, [doc]);
   const finished = useRef(false);
-  useEffect(() => () => void (finished.current || keep()), []);
+  useEffect(() => () => keep(), []);
   const finish = () => {
     finished.current = true;
     dropUnsaved(keyFor(now.current)).catch(() => {});
@@ -253,7 +300,9 @@ function Editor({ first, me, identities, tags, mobile }) {
   const [view, setView] = useState('visual');
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState('');
-  const [sent, setSent] = useState(false);
+  const [ended, setEnded] = useState('');
+  const [wide, setWide] = useState(false);
+  const [later, setLater] = useState(null);
   const working = useRef(false);
   const code = useRef(null);
   const visual = useRef(null);
@@ -261,7 +310,7 @@ function Editor({ first, me, identities, tags, mobile }) {
   // What is typed after Send would not be in what is sent.
   useEffect(() => void page.current?.toggleAttribute('inert', Boolean(busy) && busy !== 'save'), [busy]);
   const empty = !doc.draft && !dirty;
-  if (sent) return h(EmptyState, { icon: 'circle-check', title: t('send.sent') });
+  if (ended) return h(EmptyState, { icon: 'circle-check', title: ended });
 
   const save = async () => {
     const before = now.current;
@@ -283,16 +332,18 @@ function Editor({ first, me, identities, tags, mobile }) {
     setBusy('');
   };
   const saved = () => (isSaved() ? now.current.draft : save());
+  const end = (title) => {
+    finish();
+    setEnded(title);
+  };
   // Sends what the server saved, through the same steps as any other draft.
-  const deliver = (send) => async () => {
+  const deliver = (send, done = t('send.sent')) => async () => {
     const draft = await saved();
     if (!draft) return;
     const raw = await api.email.getRaw(draft.emailId, draft.accountId);
     const outcome = await send(api, draft, { raw, message: await parseMessage(raw) });
     if (outcome === 'changed') await api.toast.warning(t('send.changed'));
-    if (outcome !== 'sent') return;
-    finish();
-    setSent(true);
+    if (outcome === 'sent') end(done);
   };
 
   const preview = async () => {
@@ -300,15 +351,31 @@ function Editor({ first, me, identities, tags, mobile }) {
     if (!draft) return;
     const choice = await askPreview(api, draft);
     if (choice === 'normal' && (await confirmNormalEditor(api))) await openNormally(api, draft);
-    if (choice !== 'sent') return;
-    finish();
-    setSent(true);
+    if (choice === 'sent') end(t('send.sent'));
   };
   const normal = async () => {
     if (empty) return writeNormally(api);
     if (!(await confirmNormalEditor(api))) return;
     const draft = await saved();
     if (draft) await openNormally(api, draft);
+  };
+  const schedule = async () => {
+    const at = new Date(later);
+    if (!(at > Date.now())) return api.toast.error(t('edit.future'));
+    await deliver((...args) => sendAsIs(...args, at), t('send.scheduled', { date: at.toLocaleString(api.i18n.locale) }))();
+  };
+  const discard = async () => {
+    const { draft } = now.current;
+    if (!(await api.ui.confirm({ title: t('edit.discardTitle'), message: t(draft ? 'edit.discardDraft' : 'edit.discardNew'), confirmLabel: t('edit.discardConfirm'), cancelLabel: t('normal.cancel') }))) return;
+    if (draft && !(await moveToTrash(api, draft, draft.accountId))) await api.ui.alert({ title: t('edit.notDiscarded') });
+    else end(t('edit.discarded'));
+  };
+  // Only one tab may keep the draft, or each would save its own version.
+  const newTab = async () => {
+    const draft = await saved();
+    if (!draft) return;
+    await openInTab(api, draft);
+    await showInMail(api, draft);
   };
   const exit = async () => {
     const draft = await saved();
@@ -333,7 +400,6 @@ function Editor({ first, me, identities, tags, mobile }) {
     change({ files: [...now.current.files, ...added] });
   };
 
-  const labelled = { display: 'grid', gridTemplateColumns: '60px minmax(0, 1fr)', alignItems: 'center', gap: 8, fontSize: 13 };
   const field = (key, label, style) => h('label', { style: { ...labelled, ...style } }, label, h(Input, { value: doc[key], onChange: (event) => change({ [key]: event.target.value }) }));
   const senders = identities.map(({ email, name }) => ({ address: email, name: name ?? '' }));
   if (doc.from.address && !senders.some(({ address }) => address.toLowerCase() === doc.from.address.toLowerCase())) senders.unshift(doc.from);
@@ -345,17 +411,26 @@ function Editor({ first, me, identities, tags, mobile }) {
     h(Row, { justify: 'between' },
       h(Text, { tone: 'muted', size: 'sm' }, dirty ? t('edit.unsaved') : doc.draft ? t('edit.saved') : ''),
       h(Row, { justify: 'end' },
-        !empty && h(Button, { variant: 'ghost', icon: 'arrow-left', busy: busy === 'exit', disabled: Boolean(busy), onClick: run('exit', exit) }, t('edit.exit')),
+        h(ToolbarButton, { icon: wide ? 'arrows-minimize' : 'arrows-maximize', label: t(wide ? 'edit.narrow' : 'edit.wide'), compact: true, onClick: () => setWide(!wide) }),
+        !empty && h(ToolbarButton, { icon: 'external-link', label: t('edit.newTab'), compact: true, disabled: Boolean(busy), onClick: run('newTab', newTab) }),
+        !empty && h(ToolbarButton, { icon: 'trash', label: t('edit.discardDraftButton'), compact: true, disabled: Boolean(busy), onClick: run('discard', discard) }),
         h(Button, { variant: 'ghost', busy: busy === 'normal', disabled: Boolean(busy), onClick: run('normal', normal) }, t('edit.normal')),
         !empty && h(Button, { variant: 'secondary', icon: 'eye', busy: busy === 'preview', disabled: Boolean(busy), onClick: run('preview', preview) }, t('edit.preview')),
         h(Button, { variant: 'secondary', busy: busy === 'save', disabled: Boolean(busy) || !dirty, onClick: run('save', save) }, t('edit.save')),
         h(Button, { variant: 'secondary', busy: busy === 'test', disabled: Boolean(busy), onClick: run('test', deliver(sendTest)) }, t('button.test')),
-        h(Button, { icon: 'send', busy: busy === 'send', disabled: Boolean(busy), onClick: run('send', deliver(sendAsIs)) }, t('edit.send')))),
-    h('div', { style: { display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '6px 16px' } },
+        h(Button, { icon: 'send', busy: busy === 'send', disabled: Boolean(busy), onClick: run('send', deliver(sendAsIs)) }, t('edit.send')),
+        h(Menu, { icon: 'chevron-down', label: t('edit.sendMore'), variant: 'button', disabled: Boolean(busy), items: [{ icon: 'clock', label: t('edit.schedule'), onSelect: () => setLater('') }] }),
+        !empty && h(ToolbarButton, { icon: 'x', label: t('edit.exit'), compact: true, disabled: Boolean(busy), onClick: run('exit', exit) }))),
+    later !== null && h(Row, { justify: 'end' },
+      h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 } }, t('edit.scheduleAt'), h(Input, { type: 'datetime-local', value: later, onChange: (event) => setLater(event.target.value) })),
+      h(Button, { variant: 'ghost', onClick: () => setLater(null) }, t('normal.cancel')),
+      h(Button, { icon: 'clock', busy: busy === 'schedule', disabled: Boolean(busy) || !later, onClick: run('schedule', schedule) }, t('send.later'))),
+    !wide && h('div', { style: { display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '6px 16px' } },
       h('label', { style: labelled }, t('preview.from'),
         h(Select, { block: true, value: doc.from.address, onChange: (address) => change({ from: senders.find((each) => each.address === address) }), options: senders.map(({ name, address }) => ({ value: address, label: name ? `${name} <${address}>` : address })) })),
-      field('to', t('preview.to')), field('cc', t('preview.cc')), field('bcc', t('preview.bcc')), field('subject', t('preview.subject'), { gridColumn: '1 / -1' })),
-    h(Row, null,
+      ['to', 'cc', 'bcc'].map((key) => h(People, { key, label: t(`preview.${key}`), value: doc[key], onChange: (value) => value !== now.current[key] && change({ [key]: value }) })),
+      field('subject', t('preview.subject'), { gridColumn: '1 / -1' })),
+    !wide && h(Row, null,
       h(FileButton, { multiple: true, size: 'sm', icon: 'paperclip', onFiles: attach }, t('edit.attach')),
       h(Options, { doc, change }),
       h(Tags, { doc, change, tags }),

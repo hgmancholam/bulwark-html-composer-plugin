@@ -8,7 +8,7 @@ async function mailbox(user) {
   const headers = { Authorization: `Basic ${btoa(`${user}@example.org:test-pass-123`)}` };
   const account = (await (await fetch(`${SERVER}/.well-known/jmap`, { headers })).json()).primaryAccounts['urn:ietf:params:jmap:mail'];
   const call = async (method, args) => {
-    const body = JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'], methodCalls: [[method, { accountId: account, ...args }, '0']] });
+    const body = JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ietf:params:jmap:submission'], methodCalls: [[method, { accountId: account, ...args }, '0']] });
     return (await (await fetch(`${SERVER}/jmap/`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body })).json()).methodResponses[0][1];
   };
   const folders = (await call('Mailbox/get', {})).list;
@@ -25,6 +25,16 @@ async function mailbox(user) {
       const { ids } = await call('Email/query', { limit: 500 });
       const { list } = await call('Email/get', { ids, properties: ['subject'] });
       await call('Email/set', { destroy: list.filter((email) => email.subject === subject).map((email) => email.id) });
+    },
+    /** Cancels the scheduled sends of this subject and returns their times. */
+    async cancelScheduled(subject) {
+      const { list } = await call('EmailSubmission/get', { ids: null });
+      const pending = list.filter(({ undoStatus }) => undoStatus === 'pending');
+      const { list: emails } = await call('Email/get', { ids: pending.map(({ emailId }) => emailId), properties: ['subject'] });
+      const own = pending.filter(({ emailId }) => emails.find(({ id }) => id === emailId)?.subject === subject);
+      const { updated } = await call('EmailSubmission/set', { update: Object.fromEntries(own.map(({ id }) => [id, { undoStatus: 'canceled' }])) });
+      expect(Object.keys(updated ?? {})).toHaveLength(own.length);
+      return own.map(({ sendAt }) => sendAt);
     },
     /** The sources of the messages with this subject in a folder. */
     async find(role, subject) {
