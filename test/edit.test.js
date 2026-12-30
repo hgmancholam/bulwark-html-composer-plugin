@@ -67,7 +67,9 @@ test('the warning about an earlier send follows the draft', async () => {
 test('keeps a plain text version written by hand, and writes the others', async () => {
   const text = async (doc) => { await save(doc); return (await parseMessage(api.jmap.importRaw.mock.calls.at(-1)[0])).text.trim(); };
   expect(await text({ ...newDoc({ email: 'alice@example.org' }), html: '<p>New</p>' })).toBe('New');
-  expect(await text({ ...newDoc({ email: 'alice@example.org' }), html: '<p>New</p>', text: 'Mine', ownText: true })).toBe('Mine');
+  expect(await text({ ...newDoc({ email: 'alice@example.org' }), html: '<p>New</p>', text: 'Mine', textFor: '<p>New</p>', ownText: true })).toBe('Mine');
+  // The design changed after it was written.
+  expect(await text({ ...newDoc({ email: 'alice@example.org' }), html: '<p>Newer</p>', text: 'Mine', textFor: '<p>New</p>', ownText: true })).toBe('Newer');
 });
 
 test('leaves out only the embedded images the design dropped', async () => {

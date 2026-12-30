@@ -130,7 +130,7 @@
       "edit.tooLarge": "The email is larger than 25 MB.",
       "edit.uneditable": "This email is signed, encrypted or contains another email. Editing would break it. You can still send it as is.",
       "edit.failed": "Couldn't open the email for editing",
-      "edit.hint": "Add blocks above: they go below the part you selected. Click a text, link or image to change it.",
+      "edit.hint": "Drag a block into the email, or click it to add it below the selected part. Click a text, link or image to change it.",
       "edit.locked": "This part can't be edited here. Use the HTML view.",
       "edit.link": "Link address",
       "edit.linkInvalid": "Write a web, mailto: or tel: address.",
@@ -142,8 +142,7 @@
       "edit.background": "Background",
       "edit.unreachable": "These images won't reach the recipient. Use web addresses or Insert image: {list}",
       "edit.textAuto": "Written from the design. Change it here if you want another.",
-      "edit.textOwn": "You wrote this version. It does not follow changes in the design.",
-      "edit.textStale": "The design changed, but the plain text version did not.",
+      "edit.textOwn": "You wrote this version. If the design changes, it is written again from it.",
       "edit.textReset": "Write it from the design",
       "edit.restoreTitle": "There are unsaved changes from {date}",
       "edit.restoreHelp": "The page was closed before saving them.",
@@ -230,7 +229,12 @@
       "action.html": "HTML editor",
       "compose.moving": "Saving the message to open it in the HTML editor…",
       "compose.notSaved": "The message could not be saved, so it stays here.",
-      "compose.writeFirst": "Change something in the message first, then try again."
+      "compose.writeFirst": "Change something in the message first, then try again.",
+      "block.tools": "Selected block",
+      "block.move": "Drag to move",
+      "edit.font": "Font",
+      "block.moving": "Moving",
+      "edit.formatBar": "Format"
     },
     "es": {
       "plugin.description": "Escribe, previsualiza y envía correos HTML diseñados sin alterarlos.",
@@ -325,7 +329,7 @@
       "edit.tooLarge": "El correo supera los 25 MB.",
       "edit.uneditable": "Este correo está firmado, cifrado o contiene otro correo. Editarlo lo dañaría. Aún puedes enviarlo tal cual.",
       "edit.failed": "No se pudo abrir el correo para editarlo",
-      "edit.hint": "Agrega bloques arriba: van debajo de la parte seleccionada. Haz clic en un texto, enlace o imagen para cambiarlo.",
+      "edit.hint": "Arrastra un bloque al correo, o haz clic en él para agregarlo debajo de lo seleccionado. Haz clic en un texto, enlace o imagen para cambiarlo.",
       "edit.locked": "Esta parte no se puede editar aquí. Usa la vista HTML.",
       "edit.link": "Dirección del enlace",
       "edit.linkInvalid": "Escribe una dirección web, mailto: o tel:.",
@@ -337,8 +341,7 @@
       "edit.background": "Fondo",
       "edit.unreachable": "Estas imágenes no le llegarán al destinatario. Usa direcciones web o Insertar imagen: {list}",
       "edit.textAuto": "Se escribe a partir del diseño. Cámbialo aquí si quieres otro.",
-      "edit.textOwn": "Escribiste esta versión. No sigue los cambios del diseño.",
-      "edit.textStale": "El diseño cambió, pero la versión de texto plano no.",
+      "edit.textOwn": "Escribiste esta versión. Si el diseño cambia, se vuelve a escribir a partir de él.",
       "edit.textReset": "Escribirla a partir del diseño",
       "edit.restoreTitle": "Hay cambios sin guardar del {date}",
       "edit.restoreHelp": "La página se cerró antes de guardarlos.",
@@ -425,7 +428,12 @@
       "action.html": "Editor HTML",
       "compose.moving": "Guardando el mensaje para abrirlo en el editor HTML…",
       "compose.notSaved": "No se pudo guardar el mensaje, así que sigue aquí.",
-      "compose.writeFirst": "Cambia primero algo en el mensaje y vuelve a intentarlo."
+      "compose.writeFirst": "Cambia primero algo en el mensaje y vuelve a intentarlo.",
+      "block.tools": "Bloque seleccionado",
+      "block.move": "Arrastra para mover",
+      "edit.font": "Letra",
+      "block.moving": "Moviendo",
+      "edit.formatBar": "Formato"
     }
   }
 }

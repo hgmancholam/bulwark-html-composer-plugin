@@ -1,4 +1,5 @@
 import { forDisplay, POLICY } from './display.js';
+import { INLINE, place, read, unitOf } from './blocks.js';
 import { escapeText, isVoid, scan, setAttribute, setStyle } from './source.js';
 
 const HERE = 'data-hc-here';
@@ -6,7 +7,6 @@ const HERE = 'data-hc-here';
 const NEW_LINK = 'https://new-link.invalid/';
 // Each element shown carries the index of its start tag in the source.
 const MARK = 'data-hc';
-const INLINE = new Set(['a', 'abbr', 'b', 'big', 'br', 'cite', 'code', 'em', 'font', 'i', 'img', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u', 'wbr']);
 // What typing and the format buttons may add, and with which attributes.
 const ADDED = new Set(['b', 'br', 'em', 'i', 'strong', 'u']);
 // A form or image named like a method of the document would take its place.
@@ -28,7 +28,7 @@ const toHex = (color) => {
  * and lets the user edit it there. What the user did not touch keeps its
  * exact source: `source()` replaces only the edited pieces.
  */
-export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
+export function createVisual(doc, html, { files, onChange, onSelect, onUndo, onBox }) {
   const { tokens } = scan(html);
   const slice = ({ start, end }) => html.slice(start, end);
   const tags = new Map(); // start tags the user changed, by index
@@ -62,7 +62,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     for (const el of parsed.querySelectorAll(REMOVED)) el.remove();
     for (const el of parsed.querySelectorAll('*')) for (const { name } of [...el.attributes]) if (/^on|^(?:target|contenteditable|autofocus|tabindex)$/i.test(name)) el.removeAttribute(name);
     const style = parsed.createElement('style');
-    style.textContent = '[contenteditable]{outline:1px dashed transparent;outline-offset:2px;cursor:text}[contenteditable]:hover{outline-color:#94a3b8}[data-hc-on],[contenteditable]:focus{outline:2px solid #2563eb!important;outline-offset:2px}';
+    style.textContent = '[contenteditable]{outline:1px dashed transparent;outline-offset:2px;cursor:text}[contenteditable]:hover{outline-color:#94a3b8}[data-hc-on]{outline:1px dashed #2563eb!important;outline-offset:2px}[contenteditable]:focus{outline-color:transparent}';
     parsed.head.append(style);
     const root = importDeep(parsed.documentElement);
     doc.replaceChild(root, doc.documentElement);
@@ -160,7 +160,10 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     return out + html.slice(at);
   }
 
-  const changed = () => onChange(source());
+  const changed = () => {
+    onChange(source());
+    showBox();
+  };
 
   function changeTag(el, change) {
     const index = indexOf(el);
@@ -197,24 +200,94 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     report();
   }
 
-  /** The code now, and where the selected element starts in it; -1 for none. */
-  function here() {
-    const index = selected ? indexOf(selected.el) : -1;
-    if (index < 0) return { html: source(), at: -1 };
-    const before = tags.get(index);
-    const tag = before ?? slice(tokens[index]);
-    const cut = 1 + tokens[index].name.length;
-    tags.set(index, `${tag.slice(0, cut)} ${HERE}${tag.slice(cut)}`);
+  const elementOf = (index) => doc.querySelector(`[${MARK}="${index}"]`);
+
+  /** The code now, and where each of these elements starts in it; -1 for none. */
+  function locate(els) {
+    const before = new Map(tags);
+    const cuts = els.map((el, n) => {
+      const index = el ? indexOf(el) : -1;
+      if (index < 0) return 0;
+      const tag = tags.get(index) ?? slice(tokens[index]);
+      const cut = 1 + tokens[index].name.length;
+      tags.set(index, `${tag.slice(0, cut)} ${HERE}="${n}"${tag.slice(cut)}`);
+      return cut;
+    });
     const marked = source();
-    if (before === undefined) tags.delete(index);
-    else tags.set(index, before);
-    const found = marked.indexOf(` ${HERE}`);
-    return { html: marked.replaceAll(` ${HERE}`, ''), at: found < 0 ? -1 : found - cut };
+    tags.clear();
+    for (const [index, tag] of before) tags.set(index, tag);
+    const at = els.map(() => -1);
+    let removed = 0;
+    const clean = marked.replace(new RegExp(` ${HERE}="(\\d+)"`, 'g'), (mark, n, found) => {
+      at[n] = found - removed - cuts[n];
+      removed += mark.length;
+      return '';
+    });
+    return { html: clean, at };
+  }
+
+  function here() {
+    const { html: now, at } = locate([selected?.el]);
+    return { html: now, at: at[0] };
+  }
+
+  // Typing changes texts, not the structure, so the first one serves until the email is shown again.
+  let structure;
+  const tree = () => (structure === undefined ? (structure = read(html)) : structure);
+
+  /** The block the selected element is in: what moves, is copied or goes. */
+  function unit() {
+    const index = selected && tree() ? unitOf(tree(), indexOf(selected.el)) : -1;
+    return index < 0 ? null : elementOf(index);
+  }
+
+  function showBox() {
+    const rect = unit()?.getBoundingClientRect();
+    onBox?.(rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null);
+  }
+
+  /**
+   * Where a block would land at a point of the page around the frame, with the
+   * line to draw. With `moving`, for the selected block. Null when nowhere.
+   */
+  function aim(pageX, pageY, moving) {
+    const frame = doc.defaultView.frameElement.getBoundingClientRect();
+    const x = pageX - frame.left;
+    const y = pageY - frame.top;
+    if (!tree() || x < 0 || y < 0 || x >= frame.width || y >= frame.height) return null;
+    if (y < 40) doc.defaultView.scrollBy(0, -12);
+    else if (y > frame.height - 40) doc.defaultView.scrollBy(0, 12);
+    const over = doc.elementFromPoint(x, y);
+    let index = over ? indexOf(owner(over, () => true) ?? doc.body) : -1;
+    const own = moving ? unit() : null;
+    if (moving && !own) return null;
+    let where;
+    if (own && /^(?:tr|li)$/.test(nameOf(own))) {
+      // A row or an item only fits among its own.
+      const home = tree().parent(indexOf(own));
+      while (index >= 0 && tree().parent(index) !== home) index = tree().parent(index);
+      if (index < 0) return null;
+    } else {
+      const { after, inside } = place(tree(), index);
+      index = after ?? inside;
+      if (after === undefined) {
+        where = 'inside';
+        const blocks = tree().children(inside).filter((each) => tree().name(each) && !INLINE.has(tree().name(each)) && elementOf(each));
+        const middle = (each) => { const rect = elementOf(each).getBoundingClientRect(); return rect.top + rect.height / 2; };
+        const next = blocks.find((each) => middle(each) > y) ?? blocks.at(-1);
+        if (next !== undefined) [index, where] = [next, undefined];
+      }
+    }
+    const el = index < 0 ? doc.body : elementOf(index);
+    if (!el || own?.contains(el)) return null;
+    const rect = el.getBoundingClientRect();
+    where ??= y < rect.top + rect.height / 2 ? 'before' : 'after';
+    return { el, where, line: { left: rect.left, top: where === 'before' ? rect.top : rect.bottom, width: rect.width } };
   }
 
   /** Selects the element that starts there, with its first text ready to be replaced. */
   function selectAt(at) {
-    const el = doc.querySelector(`[${MARK}="${tokens.findIndex(({ type, start }) => type === 'start' && start === at)}"]`);
+    const el = elementOf(tokens.findIndex(({ type, start }) => type === 'start' && start === at));
     if (!el) return;
     const walker = doc.createTreeWalker(el, 4, { acceptNode: ({ data }) => (data.trim() ? 1 : 3) });
     const text = walker.nextNode();
@@ -228,6 +301,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
   }
 
   function report() {
+    showBox();
     if (!selected) return onSelect(null);
     const { el, link, image, text, fill, block } = selected;
     const style = (each) => doc.defaultView.getComputedStyle(each);
@@ -238,6 +312,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
       image: image && { alt: image.getAttribute('alt') ?? '', width: image.getAttribute('width') ?? '' },
       color: text && toHex(style(text).color),
       align: block && ({ start: 'left', '-webkit-center': 'center', '-moz-center': 'center' }[style(block).textAlign] ?? style(block).textAlign),
+      font: text && style(text).fontFamily.split(',')[0].replace(/["']/g, '').trim(),
       size: text && Math.round(parseFloat(style(text).fontSize)),
       background: fill && toHex(style(fill).backgroundColor),
     });
@@ -309,6 +384,8 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     on('focusin', (event) => {
       if (!selected || !event.target.contains(selected.el)) select(event.target);
     });
+    on('scroll', showBox);
+    doc.defaultView.addEventListener('resize', showBox);
     on('submit', (event) => event.preventDefault());
     on('drop', (event) => event.preventDefault());
     on('dragstart', (event) => event.preventDefault());
@@ -348,6 +425,12 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     source,
     here,
     selectAt,
+    aim,
+    /** The code now, and where that spot is in it. With `moving`, also where the selected block is. */
+    spotIn({ el }, moving) {
+      const { html: now, at } = locate([el, moving ? unit() : null]);
+      return { html: now, at: at[0], from: at[1] };
+    },
     /** Makes the selected text a link. Resolves to the new code and its place, or null without a selection. */
     addLink() {
       const selection = doc.getSelection();

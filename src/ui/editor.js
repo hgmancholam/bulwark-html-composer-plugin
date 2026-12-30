@@ -1,11 +1,11 @@
 import api from '@plugin-host';
 import { Alert, Button, Chip, EmptyState, ErrorState, Field, FileButton, Input, Loading, Menu, Row, Segmented, Select, Text, Textarea, ToolbarButton } from '@plugin-host/ui';
-import { createElement as h, useEffect, useMemo, useRef, useState } from 'react';
-import { decode, newDoc, newestOf, openDraft, saveDraft } from '../edit.js';
+import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { decode, newDoc, newestOf, openDraft, ownText, saveDraft } from '../edit.js';
 import { forDisplay, previewDocument, toDataUrl } from '../lib/display.js';
 import { splitPeople, writePeople } from '../lib/build.js';
 import { parseMessage } from '../lib/message.js';
-import { BLOCKS, changeBlock, imageBlock, insertBlock } from '../lib/blocks.js';
+import { BLOCKS, changeBlock, dropBlock, imageBlock, insertBlock, moveBlock } from '../lib/blocks.js';
 import { format } from '../lib/format.js';
 import { lineOf, scan, toText, unreachableImages } from '../lib/source.js';
 import { dropUnsaved, findUnsaved, keepUnsaved } from '../lib/unsaved.js';
@@ -19,7 +19,8 @@ const t = (key, vars) => api.i18n.t(key, vars);
 const IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
 const SHOWN_PROBLEMS = 5;
 const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40];
-const PALETTE = { title: 'heading', text: 'align-left', button: 'hand-click', list: 'list', columns: 'columns', table: 'table', divider: 'minus', space: 'arrows-vertical' };
+// Those that mail programs have.
+const FONTS = ['Arial', 'Helvetica', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New'];
 const labelled = { display: 'grid', gridTemplateColumns: '60px minmax(0, 1fr)', alignItems: 'center', gap: 8, fontSize: 13 };
 const column = { display: 'flex', flexDirection: 'column', gap: 12 };
 
@@ -61,7 +62,8 @@ function Preview({ html, files }) {
 }
 
 /** The email where its texts can be typed in. No script can run in this frame. */
-function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo }) {
+function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo, drag, onBlock, onDrag }) {
+  const [box, setBox] = useState(null);
   const shown = useRef(html);
   const frame = useRef(null);
   const scroll = useRef(0);
@@ -74,6 +76,7 @@ function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo }) {
     shown.current = html;
     scroll.current = frame.current?.contentWindow?.scrollY ?? 0;
     onSelect(null);
+    setBox(null);
     setRound((n) => n + 1);
   }, [html]);
   const load = () => {
@@ -83,6 +86,7 @@ function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo }) {
     visual.current = createVisual(doc, html, {
       files,
       onSelect,
+      onBox: setBox,
       onUndo: (redo) => latest.current.onUndo(redo),
       onChange: (next) => {
         shown.current = next;
@@ -93,7 +97,8 @@ function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo }) {
     if (goTo.current >= 0) visual.current.selectAt(goTo.current);
     goTo.current = -1;
   };
-  return h('iframe', { key: round, ref: frame, title: t('edit.visual'), sandbox: 'allow-same-origin', srcDoc: VISUAL_FRAME, onLoad: load, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } });
+  return h('div', { style: { position: 'relative', width: '100%', height: '100%' } }, h('iframe', { key: round, ref: frame, title: t('edit.visual'), sandbox: 'allow-same-origin', srcDoc: VISUAL_FRAME, onLoad: load, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } }),
+    h(Overlay, { box, line: drag?.spot?.line, dragging: Boolean(drag), onBlock, onDrag }));
 }
 
 function LinkField({ link, onChange }) {
@@ -107,26 +112,82 @@ function LinkField({ link, onChange }) {
     setInvalid(!isSafeLink(full));
     if (isSafeLink(full)) onChange(full);
   };
-  return h('div', { style: { flex: '1 1 260px' } },
-    h(Field, { label: t('edit.link'), error: invalid ? t('edit.linkInvalid') : undefined },
-      h(Input, { value: href, onChange: (event) => setHref(event.target.value), onBlur: apply, onKeyDown: (event) => event.key === 'Enter' && apply() })),
-    link.elsewhere && h(Text, { size: 'xs', tone: 'muted' }, t('edit.linkElsewhere')));
+  return h(Fragment, null,
+    h(Item, { label: t('edit.link'), width: 260 }, h(Input, { value: href, 'aria-invalid': invalid, onChange: (event) => setHref(event.target.value), onBlur: apply, onKeyDown: (event) => event.key === 'Enter' && apply() })),
+    invalid && h(Note, { role: 'alert' }, t('edit.linkInvalid')),
+    link.elsewhere && h(Note, null, t('edit.linkElsewhere')));
 }
 
-const colorField = (label, value, onChange) =>
-  h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 } }, label, h('input', { type: 'color', value: value || '#ffffff', onChange: (event) => onChange(event.target.value), style: { width: 32, height: 28, padding: 2, border: '1px solid #94a3b8', borderRadius: 4, background: 'none' } }));
+const LINES = 'var(--color-muted-foreground, #64748b)';
+const ACCENT = 'var(--color-primary, #2563eb)';
+const bar = (x, y, width, height = 3, fill = LINES) => h('rect', { key: `${x} ${y}`, x, y, width, height, rx: Math.min(1.5, height / 2), fill });
+const frameOf = (x, y, width, height) => h('rect', { key: `${x} ${y}`, x, y, width, height, rx: 2, fill: 'none', stroke: LINES, strokeWidth: 1.5 });
+/** A small drawing of each block, 48 by 28. */
+const DRAWINGS = {
+  title: [bar(6, 7, 30, 7, ACCENT), bar(6, 19, 20)],
+  text: [bar(6, 5, 36), bar(6, 11, 36), bar(6, 17, 36), bar(6, 23, 22)],
+  button: [h('rect', { key: 'b', x: 8, y: 7, width: 32, height: 14, rx: 4, fill: ACCENT }), bar(16, 12.5, 16, 3, 'var(--color-primary-foreground, #fff)')],
+  image: [frameOf(8, 3, 32, 22), h('circle', { key: 'c', cx: 16, cy: 10, r: 2.5, fill: ACCENT }), h('path', { key: 'p', d: 'M11 22l8-8 5 5 5-6 8 9z', fill: LINES })],
+  list: [4, 12.5, 21].flatMap((y) => [h('circle', { key: y, cx: 9, cy: y + 1.5, r: 2, fill: ACCENT }), bar(15, y, 26)]),
+  columns: [frameOf(5, 4, 17, 20), frameOf(26, 4, 17, 20), bar(9, 9, 9), bar(9, 15, 6), bar(30, 9, 9), bar(30, 15, 6)],
+  table: [frameOf(6, 4, 36, 20), bar(6, 10, 36, 1.5), bar(6, 16.5, 36, 1.5), bar(23.5, 4, 1.5, 20)],
+  divider: [bar(6, 6, 24, 2.5), bar(4, 13, 40, 2, ACCENT), bar(6, 20, 24, 2.5)],
+  space: [bar(6, 3, 36, 2.5), bar(6, 22.5, 36, 2.5), h('path', { key: 'p', d: 'M24 8v12M21 11l3-3 3 3M21 17l3 3 3-3', fill: 'none', stroke: ACCENT, strokeWidth: 1.5 })],
+};
+// The trash buttons look like the one in Bulwark's editor.
+const STYLES = `.hc-danger{display:flex}
+.hc-danger button:not(:disabled):hover{color:var(--color-destructive,#dc2626)!important;background:color-mix(in srgb,var(--color-destructive,#dc2626) 10%,transparent)!important}
+.hc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:60px;min-width:78px;padding:6px 2px;border:1px solid var(--color-border,#cbd5e1);border-radius:8px;background:var(--color-card,transparent);color:inherit;font:500 12px/1.2 inherit;font-family:inherit;cursor:grab;user-select:none;transition:border-color .12s,background-color .12s,transform .12s}
+.hc-tile:hover{border-color:${ACCENT};background:var(--color-muted,#f1f5f9);transform:translateY(-1px)}
+.hc-tile:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.hc-tile{transition:none}.hc-tile:hover{transform:none}}`;
 
-/** The blocks to add with a click. */
-function Palette({ mobile, onAdd, onImage }) {
-  const grid = mobile ? { display: 'flex', overflowX: 'auto', gap: 6, flexShrink: 0 } : { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 };
-  return h('div', { role: 'group', 'aria-label': t('block.add'), style: grid },
-    Object.entries(PALETTE).map(([block, icon]) => h(Button, { key: block, variant: 'secondary', size: 'sm', icon, onClick: () => onAdd(BLOCKS[block](t)) }, t(`block.${block}`))),
-    h(FileButton, { accept: IMAGES, size: 'sm', icon: 'photo', onFiles: onImage }, t('block.image')));
+/** The blocks to add with a click, or to drag to their place. */
+function Palette({ mobile, onAdd, onImage, onDrag }) {
+  const picker = useRef(null);
+  const dragged = useRef(false);
+  const spot = useRef(null);
+  const use = (block, where) => {
+    if (block !== 'image') return onAdd(BLOCKS[block](t), where);
+    spot.current = where;
+    picker.current.click();
+  };
+  const grid = mobile ? { display: 'flex', overflowX: 'auto', gap: 6, flexShrink: 0 } : { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 };
+  return h('div', { style: { ...column, flexShrink: 0 } },
+    h('div', { role: 'group', 'aria-label': t('block.add'), style: grid },
+      Object.entries(DRAWINGS).map(([block, drawing]) => h('button', {
+        key: block,
+        type: 'button',
+        className: 'hc-tile',
+        onPointerDown: (event) => {
+          dragged.current = false;
+          onDrag(event, { label: t(`block.${block}`), onStart: () => { dragged.current = true; }, onDrop: (where) => use(block, where) });
+        },
+        // A drag also ends in a click.
+        onClick: () => !dragged.current && use(block),
+      }, h('svg', { viewBox: '0 0 48 28', width: 48, height: 28, 'aria-hidden': true }, drawing), t(`block.${block}`))),
+      h('input', { ref: picker, type: 'file', accept: IMAGES, hidden: true, onChange: (event) => {
+      const files = [...event.target.files];
+      event.target.value = '';
+      if (files.length > 0) onImage(files, spot.current);
+      } })));
 }
 
-/** What can be changed in the clicked part of the design. */
-function Selection({ selection, visual, addFile, onLink, onBlock }) {
-  if (!selection) return h(Text, { size: 'sm', tone: 'muted' }, t('edit.hint'));
+/** A labelled control of the format bar. */
+const Item = ({ label, width, children }) => h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, whiteSpace: 'nowrap' } }, label, h('span', { style: { width } }, children));
+const Note = ({ children, ...props }) => h('span', { ...props, style: { fontSize: 12, whiteSpace: 'nowrap', color: LINES } }, children);
+
+/** Buttons that act on the selected text. They keep the focus, and with it the selection, in the email. */
+const Group = ({ children }) => h('div', { onMouseDown: (event) => event.preventDefault(), style: { display: 'flex', gap: 2, paddingRight: 10, borderRight: '1px solid var(--color-border, #cbd5e1)' } }, children);
+
+const colorItem = (label, value, onChange) =>
+  h(Item, { label }, h('input', { type: 'color', value: value || '#ffffff', onChange: (event) => onChange(event.target.value), style: { display: 'block', width: 32, height: 28, padding: 3, border: '1px solid var(--color-border, #94a3b8)', borderRadius: 6, background: 'none', cursor: 'pointer' } }));
+
+/** The format of the clicked part, in one row over the email. */
+function FormatBar({ selection, visual, addFile, onLink }) {
+  // Always there and of one height: if the email moved on a click, a double click would miss.
+  const bar = (...children) => h('div', { role: 'toolbar', 'aria-label': t('edit.formatBar'), style: { display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 10px', flexShrink: 0, overflowX: 'auto', overflowY: 'hidden', border: '1px solid var(--color-border, #cbd5e1)', borderRadius: 8 } }, ...children);
+  if (!selection) return bar(h(Note, null, t('edit.hint')));
   const { image, link, editable } = selection;
   const edit = visual.current;
   const replace = async ([file]) => {
@@ -134,23 +195,43 @@ function Selection({ selection, visual, addFile, onLink, onBlock }) {
     addFile(added);
     edit.setImage({ src: `cid:${added.contentId}`, shown: toDataUrl(added) });
   };
-  return h(Row, { gap: 3 },
-    editable && ['bold', 'italic', 'underline'].map((name) =>
-      // Keeps the focus, and with it the selected text, in the email.
-      h('span', { key: name, onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: name, label: t(`edit.${name}`), compact: true, onClick: () => edit.format(name) }))),
-    editable && h('span', { onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: 'link', label: t('edit.addLink'), compact: true, onClick: onLink })),
-    ['left', 'center', 'right'].map((align) =>
-      h('span', { key: align, onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: `align-${align}`, label: t(`edit.align.${align}`), compact: true, active: selection.align === align, onClick: () => edit.setText('text-align', align) }))),
-    !image && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 } }, t('edit.size'),
-      h(Select, { value: String(selection.size), onChange: (size) => edit.setText('font-size', `${size}px`), options: [...new Set([...SIZES, selection.size])].sort((a, b) => a - b).map((size) => ({ value: String(size), label: String(size) })) })),
-    !image && colorField(t('edit.color'), selection.color, (value) => edit.setColor('color', value)),
-    colorField(t('edit.background'), selection.background, (value) => edit.setColor('background-color', value)),
+  const fonts = [...new Set([selection.font, ...FONTS])].filter(Boolean);
+  const sizes = [...new Set([...SIZES, selection.size])].sort((a, b) => a - b);
+  const family = (font) => `${/\s/.test(font) ? `'${font}'` : font}, ${/^(?:Georgia|Times New Roman)$/.test(font) ? 'serif' : font === 'Courier New' ? 'monospace' : 'sans-serif'}`;
+  return bar(
+    !image && h('div', { style: { width: 150, flexShrink: 0 } }, h(Select, { 'aria-label': t('edit.font'), value: selection.font, onChange: (font) => edit.setText('font-family', family(font)), options: fonts.map((font) => ({ value: font, label: font })) })),
+    !image && h('div', { style: { width: 76, flexShrink: 0 } }, h(Select, { 'aria-label': t('edit.size'), value: String(selection.size), onChange: (size) => edit.setText('font-size', `${size}px`), options: sizes.map((size) => ({ value: String(size), label: String(size) })) })),
+    editable && h(Group, null,
+      ['bold', 'italic', 'underline'].map((name) => h(ToolbarButton, { key: name, icon: name, label: t(`edit.${name}`), compact: true, onClick: () => edit.format(name) })),
+      h(ToolbarButton, { icon: 'link', label: t('edit.addLink'), compact: true, onClick: onLink })),
+    h(Group, null, ['left', 'center', 'right'].map((align) => h(ToolbarButton, { key: align, icon: `align-${align}`, label: t(`edit.align.${align}`), compact: true, active: selection.align === align, onClick: () => edit.setText('text-align', align) }))),
+    !image && colorItem(t('edit.color'), selection.color, (value) => edit.setColor('color', value)),
+    colorItem(t('edit.background'), selection.background, (value) => edit.setColor('background-color', value)),
+    image && h(Item, { label: t('edit.alt'), width: 220 }, h(Input, { value: image.alt, onChange: (event) => edit.setImage({ alt: event.target.value }) })),
+    image && h(Item, { label: t('edit.width'), width: 80 }, h(Input, { inputMode: 'numeric', value: image.width, onChange: (event) => edit.setImage({ width: event.target.value.replace(/[^\d%]/g, '') || null }) })),
+    image && h('div', { style: { flexShrink: 0 } }, h(FileButton, { accept: IMAGES, size: 'sm', icon: 'photo', onFiles: replace }, t('edit.replaceImage'))),
     link && h(LinkField, { link, onChange: edit.setLink }),
-    image && h('div', { style: { flex: '1 1 200px' } }, h(Field, { label: t('edit.alt') }, h(Input, { value: image.alt, onChange: (event) => edit.setImage({ alt: event.target.value }) }))),
-    image && h('div', { style: { width: 110 } }, h(Field, { label: t('edit.width') }, h(Input, { inputMode: 'numeric', value: image.width, onChange: (event) => edit.setImage({ width: event.target.value.replace(/[^\d%]/g, '') || null }) }))),
-    image && h(FileButton, { accept: IMAGES, icon: 'photo', onFiles: replace }, t('edit.replaceImage')),
-    !editable && !image && h(Text, { size: 'sm', tone: 'muted' }, t('edit.locked')),
-    h('div', { style: { display: 'flex', flexBasis: '100%' } }, Object.entries({ up: 'arrow-up', down: 'arrow-down', copy: 'copy', remove: 'trash' }).map(([action, icon]) => h(ToolbarButton, { key: action, icon, label: t(`block.${action}`), compact: true, onClick: () => onBlock(action) }))));
+    !editable && !image && h(Note, null, t('edit.locked')));
+}
+
+const BAR = 36;
+
+/** What is drawn over the email: the selected block with its buttons, and where a dragged one lands. */
+function Overlay({ box, line, dragging, onBlock, onDrag }) {
+  const above = box && box.top >= BAR + 4;
+  return h('div', { style: { position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' } },
+    box && h('div', { style: { position: 'absolute', left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8, border: '2px solid #2563eb', borderRadius: 4, opacity: dragging ? 0.4 : 1 } }),
+    // Removing it during a drag would end the drag that started in it.
+    box && h('div', {
+      role: 'toolbar',
+      'aria-label': t('block.tools'),
+      onMouseDown: (event) => event.preventDefault(),
+      style: { opacity: dragging ? 0 : 1, position: 'absolute', right: `max(4px, calc(100% - ${box.left + box.width + 4}px))`, top: above ? box.top - BAR - 4 : box.top + box.height + 6, display: 'flex', padding: 2, borderRadius: 8, background: 'var(--color-background, #fff)', border: '1px solid var(--color-border, #cbd5e1)', boxShadow: '0 2px 8px rgba(0,0,0,.2)', pointerEvents: 'auto' },
+    },
+      h('span', { onPointerDown: (event) => onDrag(event, { label: t('block.moving'), moving: true }), title: t('block.move'), style: { display: 'grid', placeItems: 'center', width: 24, cursor: 'grab', touchAction: 'none', color: LINES } },
+        h('svg', { viewBox: '0 0 10 16', width: 10, height: 16, 'aria-hidden': true, fill: 'currentColor' }, [3, 8, 13].flatMap((y) => [2.5, 7.5].map((x) => h('circle', { key: `${x} ${y}`, cx: x, cy: y, r: 1.3 }))))),
+      Object.entries({ up: 'arrow-up', down: 'arrow-down', copy: 'copy', remove: 'trash' }).map(([action, icon]) => h('span', { key: action, className: action === 'remove' ? 'hc-danger' : undefined }, h(ToolbarButton, { icon, label: t(`block.${action}`), compact: true, onClick: () => onBlock(action) })))),
+    line && h('div', { 'data-drop-line': '', style: { position: 'absolute', left: line.left, top: line.top - 2, width: line.width, height: 4, borderRadius: 2, background: '#2563eb', boxShadow: '0 0 0 2px #fff' } }));
 }
 
 // An address that cannot be used stays as it was typed, so nothing is lost.
@@ -327,6 +408,7 @@ function Editor({ first, me, identities, tags, mobile }) {
   const code = useRef(null);
   const visual = useRef(null);
   const goTo = useRef(-1);
+  const [drag, setDrag] = useState(null);
   const page = useRef(null);
   // What is typed after Send would not be in what is sent.
   useEffect(() => void page.current?.toggleAttribute('inert', Boolean(busy) && busy !== 'save'), [busy]);
@@ -417,15 +499,50 @@ function Editor({ first, me, identities, tags, mobile }) {
     setSelection(null);
     setHtml(result.html, true);
   };
-  const add = (block) => {
+  const add = (block, spot) => {
+    if (spot) {
+      const { html, at } = visual.current.spotIn(spot);
+      return restructure(dropBlock(html, at, spot.where, block), 'block.unclear');
+    }
     const { html, at } = visual.current.here();
     restructure(insertBlock(html, at, block), 'block.unclear');
   };
-  const addImage = async ([file]) => {
+  /** Follows the pointer from a tile or a block to where it is dropped. Touch scrolls instead, and taps. */
+  const startDrag = (event, { label, moving, onStart, onDrop }) => {
+    if (event.button !== 0 || (event.pointerType === 'touch' && !moving)) return;
+    const { currentTarget: from, pointerId, clientX, clientY } = event;
+    let spot;
+    // Keeps the moves coming while the pointer is over the email's frame.
+    from.setPointerCapture(pointerId);
+    const stop = new AbortController();
+    const end = () => {
+      stop.abort();
+      setDrag(null);
+    };
+    const on = (target, type, handler) => target.addEventListener(type, handler, { signal: stop.signal });
+    on(from, 'pointermove', ({ clientX: x, clientY: y }) => {
+      if (spot === undefined) {
+        if (Math.hypot(x - clientX, y - clientY) < 5) return;
+        onStart?.();
+      }
+      spot = visual.current?.aim(x, y, moving) ?? null;
+      setDrag({ x, y, label, spot });
+    });
+    on(from, 'pointerup', () => {
+      end();
+      if (!spot) return;
+      if (!moving) return onDrop(spot);
+      const { html, at, from: start } = visual.current.spotIn(spot, true);
+      restructure(moveBlock(html, start, at, spot.where), 'block.cannot');
+    });
+    on(from, 'pointercancel', end);
+    on(window, 'keydown', ({ key }) => key === 'Escape' && end());
+  };
+  const addImage = async ([file], spot) => {
     const added = await readImage(file);
     const width = await createImageBitmap(file).then((image) => Math.min(image.width, 552), () => undefined);
     addFile(added);
-    add(imageBlock(added.contentId, width));
+    add(imageBlock(added.contentId, width), spot);
   };
   const changePart = (action) => {
     const { html, at } = visual.current.here();
@@ -450,12 +567,13 @@ function Editor({ first, me, identities, tags, mobile }) {
   const area = { width: '100%', height: '100%', resize: 'none', border: 0, borderRadius: 0, fontFamily: 'inherit', fontSize: 13 };
 
   return h('div', { ref: page, style: { ...column, height: '100%', padding: 16, boxSizing: 'border-box', overflowY: 'auto' } },
+    h('style', null, STYLES),
     h(Row, { justify: 'between' },
       h(Text, { tone: 'muted', size: 'sm' }, dirty ? t('edit.unsaved') : doc.draft ? t('edit.saved') : ''),
       h(Row, { justify: 'end' },
         h(ToolbarButton, { icon: wide ? 'arrows-minimize' : 'arrows-maximize', label: t(wide ? 'edit.narrow' : 'edit.wide'), compact: true, onClick: () => setWide(!wide) }),
         !empty && h(ToolbarButton, { icon: 'external-link', label: t('edit.newTab'), compact: true, disabled: Boolean(busy), onClick: run('newTab', newTab) }),
-        !empty && h(ToolbarButton, { icon: 'trash', label: t('edit.discardDraftButton'), compact: true, disabled: Boolean(busy), onClick: run('discard', discard) }),
+        !empty && h('span', { className: 'hc-danger' }, h(ToolbarButton, { icon: 'trash', label: t('edit.discardDraftButton'), compact: true, disabled: Boolean(busy), onClick: run('discard', discard) })),
         h(Button, { variant: 'ghost', busy: busy === 'normal', disabled: Boolean(busy), onClick: run('normal', normal) }, t('edit.normal')),
         !empty && h(Button, { variant: 'secondary', icon: 'eye', busy: busy === 'preview', disabled: Boolean(busy), onClick: run('preview', preview) }, t('edit.preview')),
         h(Button, { variant: 'secondary', busy: busy === 'save', disabled: Boolean(busy) || !dirty, onClick: run('save', save) }, t('edit.save')),
@@ -486,20 +604,18 @@ function Editor({ first, me, identities, tags, mobile }) {
         h(ToolbarButton, { icon: 'arrow-back-up', label: t('edit.undo'), compact: true, disabled: !canUndo, onClick: () => step(false) }),
         h(ToolbarButton, { icon: 'arrow-forward-up', label: t('edit.redo'), compact: true, disabled: !canRedo, onClick: () => step(true) }))),
     h(DesignWarnings, { doc }),
-    doc.ownText && view !== 'text' && doc.html !== doc.textFor && h(Alert, { tone: 'warning', icon: 'alert-triangle' }, t('edit.textStale'), ' ', h(Button, { size: 'sm', variant: 'ghost', onClick: () => change({ ownText: false }) }, t('edit.textReset'))),
     view === 'html' && h(Problems, { html: doc.html }),
+    view === 'visual' && h(FormatBar, { selection, visual, addFile, onLink: () => restructure(visual.current.addLink(), 'edit.selectFirst') }),
     view === 'visual' && h('div', { style: { display: 'flex', flexDirection: mobile ? 'column' : 'row', gap: 12, flex: '1 1 0', minHeight: 320 } },
-      // A fixed size: if the email moved on a click, a double click would miss.
-      h('div', { style: { ...column, flexShrink: 0, overflowY: 'auto', ...(mobile ? { height: 170 } : { width: 250 }) } },
-        h(Palette, { mobile, onAdd: add, onImage: addImage }),
-        h(Selection, { selection, visual, addFile, onBlock: changePart, onLink: () => restructure(visual.current.addLink(), 'edit.selectFirst') })),
-      box({}, h(Visual, { html: doc.html, files: doc.files, onChange: (next) => setHtml(next), onUndo: step, onSelect: setSelection, visual, goTo }))),
+      h('div', { style: { flexShrink: 0, ...(mobile ? {} : { width: 184, overflowY: 'auto' }) } }, h(Palette, { mobile, onAdd: add, onImage: addImage, onDrag: startDrag })),
+      box({}, h(Visual, { html: doc.html, files: doc.files, onChange: (next) => setHtml(next), onUndo: step, onSelect: setSelection, visual, goTo, drag, onBlock: changePart, onDrag: startDrag })),
+      drag && h('div', { style: { position: 'fixed', left: drag.x + 12, top: drag.y + 12, zIndex: 50, padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 500, pointerEvents: 'none', opacity: drag.spot ? 1 : 0.6 } }, drag.label)),
     view === 'html' && h('div', { style: { display: 'flex', gap: 12, flex: '1 1 0', minHeight: 320 } },
       box({}, h(Code, { view: code, label: t('edit.code'), t, value: doc.html, onChange: (next) => setHtml(next), onUndo: step })),
       !mobile && box({}, h(Preview, { html: doc.html, files: doc.files }))),
     view === 'preview' && box({}, h(Preview, { html: doc.html, files: doc.files })),
-    view === 'text' && h(Row, { justify: 'between' }, h(Text, { size: 'sm', tone: 'muted' }, t(doc.ownText ? 'edit.textOwn' : 'edit.textAuto')), doc.ownText && h(Button, { size: 'sm', variant: 'secondary', onClick: () => change({ ownText: false }) }, t('edit.textReset'))),
-    view === 'text' && box({}, h(Textarea, { 'aria-label': t('edit.text'), value: doc.ownText ? doc.text : toText(doc.html, decode), onChange: (event) => change({ text: event.target.value, textFor: now.current.html, ownText: true }), style: area })));
+    view === 'text' && h(Row, { justify: 'between' }, h(Text, { size: 'sm', tone: 'muted' }, t(ownText(doc) ? 'edit.textOwn' : 'edit.textAuto')), ownText(doc) && h(Button, { size: 'sm', variant: 'secondary', onClick: () => change({ ownText: false }) }, t('edit.textReset'))),
+    view === 'text' && box({}, h(Textarea, { 'aria-label': t('edit.text'), value: ownText(doc) ? doc.text : toText(doc.html, decode), onChange: (event) => change({ text: event.target.value, textFor: now.current.html, ownText: true }), style: area })));
 }
 
 /** `path` is the draft's id and account; empty for a new email. */

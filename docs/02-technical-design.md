@@ -122,7 +122,7 @@ When saving changes, the new draft is created first and only then is the previou
 
 **From Bulwark's editor.** The **HTML editor** button waits for Bulwark's own save (2 seconds after the last change) and opens that draft. If the save fails, the message stays where it is. An untouched reply has no draft yet, so the user is asked to change something first. In Bulwark's Pro layout the old tab may stay open and should be closed.
 
-**Blocks (`src/lib/blocks.js`).** Visual mode has a palette: title, text, button, image, list, columns, table, line and space. A block goes below the selected part, or at the end, as a piece of source with inline styles. Blocks can be moved, copied and deleted; nothing else in the source changes. Code with unclosed tags is refused, and a block does not cross an Outlook comment. These are single elements, not templates (D-7).
+**Blocks (`src/lib/blocks.js`).** Visual mode has the format of the selected part in one row above the email, and a palette beside it: title, text, button, image, list, columns, table, line and space. A block goes below the selected part, or at the end, as a piece of source with inline styles. A block can also be dragged to its place: the plugin follows the pointer itself, because the email's frame runs no scripts, and draws the landing line over the frame, never in the email. The selected block has its own bar over it. Blocks can be moved, copied and deleted; a table row or list item only moves among its own; nothing else in the source changes. Code with unclosed tags is refused, and a block does not cross an Outlook comment. These are single elements, not templates (D-7).
 
 **Limits**
 

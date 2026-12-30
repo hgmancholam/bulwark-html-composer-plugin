@@ -1,6 +1,6 @@
 import { escapeText, isVoid, scan } from './source.js';
 
-const INLINE = new Set(['a', 'abbr', 'b', 'big', 'br', 'cite', 'code', 'em', 'font', 'i', 'img', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u', 'wbr']);
+export const INLINE = new Set(['a', 'abbr', 'b', 'big', 'br', 'cite', 'code', 'em', 'font', 'i', 'img', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u', 'wbr']);
 const CELL = new Set(['td', 'th']);
 const HOLDER = new Set(['td', 'th', 'div', 'center', 'blockquote', 'body']);
 const SECTION = new Set(['tbody', 'thead', 'tfoot']);
@@ -22,7 +22,7 @@ export const BLOCKS = {
 export const imageBlock = (contentId, width, alt = '') => `<p style="${gap}"><img src="cid:${contentId}" alt="${escapeText(alt).replace(/"/g, '&quot;')}"${width ? ` width="${width}"` : ''} style="max-width:100%;height:auto"></p>`;
 
 /** The structure of the code, or null when it is not certain. */
-function read(html) {
+export function read(html) {
   const { tokens, problems } = scan(html);
   if (problems.length > 0 || tokens.some(({ type, name, close }) => type === 'start' && !isVoid(name) && close === undefined)) return null;
   const parents = new Map();
@@ -45,7 +45,7 @@ function read(html) {
 const holds = (tree, i) => i < 0 || HOLDER.has(tree.name(i));
 
 /** Where a new block goes: after the selected one, or at the end of the design. */
-function place(tree, from) {
+export function place(tree, from) {
   let i = from;
   while (i >= 0 && !/^(?:html|head|body)$/.test(tree.name(i))) {
     const up = tree.parent(i);
@@ -63,6 +63,25 @@ function place(tree, from) {
   return { inside: end };
 }
 
+/** Adds a block before or after the element `i`, or at the end inside it. */
+function insertAt(html, tree, i, where, block) {
+  const last = where === 'inside' ? tree.children(i).at(-1) : i;
+  // An empty paragraph is only where the text would go.
+  if (last !== undefined && /^<p\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>$/i.test(tree.code(last))) {
+    const { start } = tree.tokens[last];
+    return { html: html.slice(0, start) + block + html.slice(tree.endOf(last)), at: start };
+  }
+  const point = pointOf(html, tree, i, where);
+  if (where === 'before') return { html: `${html.slice(0, point)}${block}\n${html.slice(point)}`, at: point };
+  return { html: `${html.slice(0, point)}\n${block}${where === 'inside' ? '\n' : ''}${html.slice(point)}`, at: point + 1 };
+}
+
+function pointOf(html, tree, i, where) {
+  if (i < 0) return html.length;
+  if (where === 'before') return tree.tokens[i].start;
+  return where === 'after' ? tree.endOf(i) : tree.tokens[tree.tokens[i].close].start;
+}
+
 /**
  * Adds a block by the element that starts at `at` (-1 for none). Resolves to
  * the new code and where the block starts, or null when the code is unclear.
@@ -71,20 +90,38 @@ export function insertBlock(html, at, block) {
   const tree = read(html);
   if (!tree) return null;
   const { after, inside } = place(tree, at < 0 ? -1 : tree.find(at));
-  const last = after ?? tree.children(inside).at(-1);
-  // An empty paragraph is only where the text would go.
-  if (last !== undefined && /^<p\b[^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>$/i.test(tree.code(last))) {
-    const { start } = tree.tokens[last];
-    return { html: html.slice(0, start) + block + html.slice(tree.endOf(last)), at: start };
-  }
-  const point = after !== undefined ? tree.endOf(after) : inside >= 0 ? tree.tokens[tree.tokens[inside].close].start : html.length;
-  return { html: `${html.slice(0, point)}\n${block}${after === undefined ? '\n' : ''}${html.slice(point)}`, at: point + 1 };
+  return after === undefined ? insertAt(html, tree, inside, 'inside', block) : insertAt(html, tree, after, 'after', block);
+}
+
+/** Adds a block exactly there: `where` is before, after or inside the element at `at`. */
+export function dropBlock(html, at, where, block) {
+  const tree = read(html);
+  return tree && insertAt(html, tree, at < 0 ? -1 : tree.find(at), where, block);
+}
+
+// Outlook's own tables open and close in comments: crossing one would break them.
+const OUTLOOK = /<!(?:--)?\[/;
+
+/** Moves the block at `from` before, after or inside the element at `at`. Null when it cannot. */
+export function moveBlock(html, from, at, where) {
+  const tree = read(html);
+  if (!tree) return null;
+  const unit = tree.find(from);
+  const start = from;
+  const end = tree.endOf(unit);
+  const point = pointOf(html, tree, at < 0 ? -1 : tree.find(at), where);
+  if (point >= start && point <= end) return null;
+  if (OUTLOOK.test(point < start ? html.slice(point, start) : html.slice(end, point))) return null;
+  const code = html.slice(start, end);
+  if (point < start) return { html: `${html.slice(0, point)}${code}\n${html.slice(point, start)}${html.slice(end)}`, at: point };
+  return { html: `${html.slice(0, start)}${html.slice(end, point)}\n${code}${html.slice(point)}`, at: point - code.length + 1 };
 }
 
 /** The part that moves, is copied or goes as one: a block, a list item or a row. */
-function unitOf(tree, from) {
+export function unitOf(tree, from) {
   let i = from;
   let block = -1;
+  let first = -1;
   while (i >= 0 && !/^(?:html|head|body)$/.test(tree.name(i))) {
     const up = tree.parent(i);
     const name = tree.name(i);
@@ -94,12 +131,14 @@ function unitOf(tree, from) {
       if (siblings.length > 1 && block >= 0) return block;
     } else if ((name === 'tr' || name === 'li') && siblings.length > 1) return i;
     else if (!INLINE.has(name) && !SECTION.has(name) && name !== 'tr' && holds(tree, up)) {
-      if (siblings.length > 1 || up < 0 || tree.name(up) === 'body') return i;
+      if (siblings.length > 1) return i;
       block = i;
+      // The table around the whole email is its layout, not a block.
+      if (first < 0 && !(name === 'table' && (up < 0 || tree.name(up) === 'body'))) first = i;
     }
     i = up;
   }
-  return block;
+  return first;
 }
 
 /** Moves the block at `at` one place, copies it or removes it. Null when it cannot. */
@@ -117,8 +156,7 @@ export function changeBlock(html, at, action) {
   if (other === undefined || tree.tokens[other].type !== 'start') return null;
   const [first, second] = action === 'up' ? [other, unit] : [unit, other];
   const between = html.slice(tree.endOf(first), tree.tokens[second].start);
-  // Outlook's own tables open and close in comments: crossing one would break them.
-  if (/<!(?:--)?\[/.test(between)) return null;
+  if (OUTLOOK.test(between)) return null;
   const moved = tree.code(second) + between + tree.code(first);
   const from = tree.tokens[first].start;
   return { html: html.slice(0, from) + moved + html.slice(tree.endOf(second)), at: action === 'up' ? from : from + moved.length - code.length };

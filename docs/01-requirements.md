@@ -99,7 +99,7 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | FR-21 | Import an `.html` file or paste the code | P2 |
 | FR-22 | Insert images from the computer as `cid:`, with alternative text and width | P2 |
 | FR-23 | Save the draft without altering the written HTML | P2 |
-| FR-24 | Generate the plain text version and allow correcting it | P2 |
+| FR-24 | Generate the plain text version and allow correcting it. A later change in the design writes it again, without asking | P2 |
 | FR-25 | Keep unsaved changes in the browser and offer them the next time. Bulwark does not let a page warn before it closes | P2 |
 | FR-27 | Check compatibility: poorly supported CSS, images without alternative text and messages with more than 100 KB of HTML, which Gmail may clip | P3 |
 

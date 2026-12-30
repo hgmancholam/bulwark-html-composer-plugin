@@ -286,6 +286,62 @@ test('builds an email without code', async ({ page }) => {
   expect(attachments).toHaveLength(1);
 });
 
+test('drags blocks into the email and to another place', async ({ page }) => {
+  const frame = await newEmail(page);
+  const email = emailOf(frame);
+  const tile = (name) => button(frame, name);
+  const dragTo = async (from, to, edge) => {
+    const [a, b] = [await from.boundingBox(), await to.boundingBox()];
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 20, b.y + b.height / 2, { steps: 4 });
+    await page.mouse.move(b.x + 20, edge === 'top' ? b.y + 2 : b.y + b.height - 2, { steps: 2 });
+    await expect(frame.locator('[data-drop-line]')).toBeVisible();
+    await page.screenshot({ path: '.local/drag.png' });
+    await page.mouse.up();
+  };
+  await tile('Text').click();
+  await expect(email.locator('p')).toHaveCount(1);
+  await dragTo(tile('Title'), email.locator('p'), 'top');
+  await expect(email.locator('p, h1')).toHaveText(['Your title', 'Write your text here']);
+  await dragTo(tile('Button'), email.locator('h1'), 'bottom');
+  await expect(email.locator('p, h1')).toHaveText(['Your title', 'Button text', 'Write your text here']);
+  await frame.getByLabel('Size').selectOption('24');
+  await expect(email.locator('a')).toHaveCSS('font-size', '24px');
+  await page.screenshot({ path: '.local/panel.png' });
+  await dragTo(frame.getByTitle('Drag to move'), email.locator('h1'), 'top');
+  await expect(email.locator('p, h1')).toHaveText(['Button text', 'Your title', 'Write your text here']);
+  // Dropped outside the email, nothing changes.
+  await tile('Line').hover();
+  await page.mouse.down();
+  await tile('Title').hover();
+  await page.mouse.up();
+  await expect(email.locator('hr')).toHaveCount(0);
+});
+
+test.describe('dark theme', () => {
+  test.use({ colorScheme: 'dark', viewport: { width: 1300, height: 760 } });
+  test('the format bar keeps its height, so the email does not move on a click', async ({ page }) => {
+    const frame = await newEmail(page);
+    const top = async () => (await frame.locator('iframe[sandbox="allow-same-origin"]').boundingBox()).y;
+    const before = await top();
+    await button(frame, 'Button').click();
+    await expect(frame.getByLabel('Link address')).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: '.local/bar-dark.png' });
+    for (const name of ['Discard draft', 'Delete']) {
+      await button(frame, name).hover();
+      await expect(button(frame, name)).toHaveCSS('color', 'rgb(239, 68, 68)'); // As in Bulwark's editor.
+    }
+    await emailOf(frame).locator('a').click();
+    // The notice about the empty address goes once it has one.
+    await frame.getByLabel('Link address').fill('example.com');
+    await frame.getByLabel('Link address').press('Enter');
+    await expect(frame.getByText('has no address yet')).toBeHidden();
+    expect(await top()).toBe(before);
+  });
+});
+
 test('continues a message from the traditional editor', async ({ page }) => {
   const { subject, alice } = await track();
   await drafts(page);
@@ -365,7 +421,7 @@ test('embeds an image and attaches a file', async ({ page }) => {
   await view(frame, 'Visual');
   await emailOf(frame).locator('img').click();
   await frame.getByLabel('Image description').fill('A dot');
-  await frame.locator('input[accept^="image/png"]').last().setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: PNG });
+  await frame.locator('input[accept^="image/png"]').first().setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: PNG });
   await save(frame);
   const message = await parseMessage((await alice.find('drafts', subject))[0]);
   expect(message.attachments.map(({ filename, disposition }) => [filename, disposition])).toEqual([['other.png', 'inline'], ['año.txt', 'attachment']]);

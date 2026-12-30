@@ -18,6 +18,9 @@ export function decode(text) {
 
 export const newDoc = (identity) => ({ from: { name: identity?.name ?? '', address: identity?.email ?? '' }, to: '', cc: '', bcc: '', subject: '', html: BLANK, text: '', textFor: '', ownText: false, files: [], receipt: false, priority: 'normal', keywords: [], draft: null, id: crypto.randomUUID() });
 
+/** A plain text of the user's own serves only the design it was written for; any other gets a new one. */
+export const ownText = (doc) => doc.ownText && doc.html === doc.textFor;
+
 /** A saved draft, ready to edit. Throws when editing would break it. */
 export async function openDraft(api, { emailId, accountId }, toCharacters = decode) {
   const [raw, email] = await Promise.all([api.email.getRaw(emailId, accountId), api.email.get(emailId, accountId)]);
@@ -88,7 +91,7 @@ export async function saveDraft(api, doc, toCharacters = decode) {
   try {
     // Images the design no longer uses stay out, but every attachment goes.
     const files = doc.files.filter((file) => !file.embedded || isUsed(doc.html, file));
-    raw = buildMessage({ ...doc, ...people, files, original: doc.draft?.raw, text: doc.ownText ? doc.text : toText(doc.html, toCharacters) });
+    raw = buildMessage({ ...doc, ...people, files, original: doc.draft?.raw, text: ownText(doc) ? doc.text : toText(doc.html, toCharacters) });
     if (raw.length > MAX_BYTES) return stop(t('edit.tooLarge'));
     emailId = await api.jmap.importRaw(raw, ['drafts'], { keywords: { ...Object.fromEntries(doc.keywords.map((each) => [each, true])), $draft: true, $seen: true }, accountId: doc.draft?.accountId });
   } catch (error) {
