@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Plugin de Bulwark Webmail para ver, redactar y enviar correos HTML sin que se altere su diseño. Lee `docs/` antes de escribir código: ahí están los requisitos, el diseño y el plan.
+Plugin de Bulwark Webmail para ver, redactar y enviar correos HTML sin que se altere su diseño. Lee `docs/` antes de escribir código: ahí están los requisitos, el diseño y el plan. Empieza por `docs/05-entorno-y-referencias.md` para montar el entorno.
+
+**Estado:** solo documentación. Sigue la fase 0 (`docs/03-plan-y-pruebas.md`).
 
 ## Componentes obligatorios
 

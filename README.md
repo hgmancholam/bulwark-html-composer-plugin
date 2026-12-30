@@ -24,3 +24,4 @@ El mismo mensaje se ve bien en modo lectura. El problema está en el editor, no 
 | [Diseño técnico](docs/02-diseno-tecnico.md) | API de Bulwark, permisos, envío, seguridad y riesgos |
 | [Análisis de herramientas](docs/04-analisis-de-herramientas.md) | Editores existentes, prueba comparativa y selección |
 | [Plan y pruebas](docs/03-plan-y-pruebas.md) | Fases, pruebas, instalación y decisiones pendientes |
+| [Entorno y referencias](docs/05-entorno-y-referencias.md) | Cómo montar las pruebas, límites de la API y por dónde empezar |
