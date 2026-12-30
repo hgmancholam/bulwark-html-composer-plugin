@@ -1,7 +1,7 @@
 {
   "id": "html-composer",
   "name": "HTML Composer",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "author": "Giovanny Manchola",
   "description": "Write, preview and send designed HTML emails without altering them.",
   "type": "ui-extension",
