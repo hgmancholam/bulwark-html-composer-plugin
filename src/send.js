@@ -1,5 +1,5 @@
 import { recipientsOf } from './lib/message.js';
-import { prepareSend } from './lib/outgoing.js';
+import { prepareSend, prepareTest } from './lib/outgoing.js';
 
 // What is known about a draft's sending, kept in the browser: only the state
 // and the time. It outlives a closed tab, so a second send always asks first.
@@ -38,6 +38,41 @@ async function moveToTrash(api, { emailId }, accountId) {
   }
 }
 
+/** Tells the user why nothing was sent. */
+async function stop(api, text) {
+  await api.ui.alert({ title: api.i18n.t('send.notSent'), message: text });
+  return 'stopped';
+}
+
+const identityOf = async (api, sender) => (await api.user.getIdentities()).find(({ email }) => email.toLowerCase() === sender.toLowerCase());
+
+const noIdentity = (api, sender) => stop(api, api.i18n.t('send.noIdentity', { sender: sender || api.i18n.t('preview.none') }));
+
+/**
+ * Sends a copy marked [TEST] only to the draft's sender, after the user
+ * confirms the address. The draft stays as it is, and Sent gets no copy.
+ */
+export async function sendTest(api, draft, { raw, message }) {
+  const t = api.i18n.t;
+  const sender = message.from?.address ?? '';
+  try {
+    const identity = await identityOf(api, sender);
+    if (!identity) return noIdentity(api, sender);
+    const to = identity.email;
+    if (!(await api.ui.confirm({ title: t('test.title'), message: t('test.message', { to }), confirmLabel: t('test.confirm'), cancelLabel: t('normal.cancel') }))) return 'stopped';
+    const current = await api.email.getRaw(draft.emailId, draft.accountId);
+    if (!sameBytes(current, raw)) return 'changed';
+    const bytes = prepareTest(current, { now: new Date(), messageId: `${crypto.randomUUID()}@${to.split('@')[1]}`, to });
+    await api.jmap.submitRaw(bytes, identity.id, { envelopeRecipients: [to] });
+    api.toast.success(t('test.sent', { to }));
+    return 'tested';
+  } catch (error) {
+    if (error.code !== 'send_unconfirmed') return stop(api, error.message);
+    await api.ui.alert({ title: t('test.unknownTitle'), message: t('test.unknown') });
+    return 'stopped';
+  }
+}
+
 /**
  * Sends the draft exactly as saved, after the user confirms. `raw` and
  * `message` are what the preview shows. Resolves to 'sent', 'changed' (the
@@ -45,25 +80,20 @@ async function moveToTrash(api, { emailId }, accountId) {
  */
 export async function sendAsIs(api, draft, { raw, message }) {
   const t = api.i18n.t;
-  const stop = async (text) => {
-    await api.ui.alert({ title: t('send.notSent'), message: text });
-    return 'stopped';
-  };
-
   const { addresses, invalid } = recipientsOf(message);
-  if (invalid.length > 0) return stop(t('send.invalid', { list: invalid.join(', ') }));
-  if (addresses.length === 0) return stop(t('send.noRecipients'));
+  if (invalid.length > 0) return stop(api, t('send.invalid', { list: invalid.join(', ') }));
+  if (addresses.length === 0) return stop(api, t('send.noRecipients'));
 
   const sender = message.from?.address ?? '';
   let identity;
   let earlier;
   try {
-    identity = (await api.user.getIdentities()).find(({ email }) => email.toLowerCase() === sender.toLowerCase());
+    identity = await identityOf(api, sender);
     earlier = await api.storage.get(keyOf(draft));
   } catch (error) {
-    return stop(error.message);
+    return stop(api, error.message);
   }
-  if (!identity) return stop(t('send.noIdentity', { sender: sender || t('preview.none') }));
+  if (!identity) return noIdentity(api, sender);
 
   const line = (key) => {
     const list = recipientsOf(message, [key]).addresses;
@@ -87,7 +117,7 @@ export async function sendAsIs(api, draft, { raw, message }) {
     bytes = prepareSend(current, { now: new Date(), messageId: await messageIdFor(current, sender) });
     await api.storage.set(keyOf(draft), { state: 'sending', at: Date.now() });
   } catch (error) {
-    return stop(`${t('send.unreadable')} ${error.message}`);
+    return stop(api, `${t('send.unreadable')} ${error.message}`);
   }
 
   let result;
@@ -100,7 +130,7 @@ export async function sendAsIs(api, draft, { raw, message }) {
     }
     // Put back what was known before this attempt, which certainly failed.
     await (earlier ? api.storage.set(keyOf(draft), earlier) : api.storage.remove(keyOf(draft))).catch(() => {});
-    return stop(error.message);
+    return stop(api, error.message);
   }
 
   // From here the email is out: nothing below may say otherwise.

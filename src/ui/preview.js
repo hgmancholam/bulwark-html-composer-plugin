@@ -4,7 +4,7 @@ import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { forDisplay, previewDocument } from '../lib/display.js';
 import { parseMessage } from '../lib/message.js';
 import { confirmNormalEditor, openNormally } from '../open.js';
-import { sendAsIs } from '../send.js';
+import { sendAsIs, sendTest } from '../send.js';
 
 const t = (key, vars) => api.i18n.t(key, vars);
 const MOBILE_WIDTH = 360;
@@ -85,13 +85,13 @@ function useDraft(draft, onSent) {
   const loaded = useMessage(draft.emailId, draft.accountId);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const send = async () => {
+  const run = async (action) => {
     // A second click can arrive before the button is drawn as busy.
     if (sending.current || !loaded.message) return;
     sending.current = true;
     setBusy(true);
     try {
-      const outcome = await sendAsIs(api, draft, loaded);
+      const outcome = await action(api, draft, loaded);
       if (outcome === 'sent') return onSent();
       if (outcome === 'changed') {
         api.toast.warning(t('send.changed'));
@@ -103,7 +103,7 @@ function useDraft(draft, onSent) {
     sending.current = false;
     setBusy(false);
   };
-  return { ...loaded, busy, send };
+  return { ...loaded, busy, send: () => run(sendAsIs), test: () => run(sendTest) };
 }
 
 function Preview({ message, shown, error, retry, children }) {
@@ -120,9 +120,10 @@ export function PreviewDialog({ emailId, accountId, onResult }) {
       buttons: [
         { id: 'normal', label: t('button.normal'), variant: 'ghost', disabled: draft.busy },
         { id: 'close', label: t('button.close'), variant: 'secondary', disabled: draft.busy },
+        { id: 'test', label: t('button.test'), variant: 'secondary', disabled: draft.busy || !draft.message },
         { id: 'send', label: t('button.send'), icon: 'send', busy: draft.busy, disabled: !draft.message },
       ],
-      onClick: (id) => (id === 'send' ? draft.send() : onResult(id)),
+      onClick: (id) => (id === 'send' || id === 'test' ? draft[id]() : onResult(id)),
     }));
 }
 
@@ -137,6 +138,7 @@ function DraftPage({ emailId, accountId }) {
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, height: '100%', padding: 16, boxSizing: 'border-box' } },
     h(Row, { justify: 'end' },
       h(Button, { variant: 'ghost', disabled: draft.busy, onClick: normal }, t('button.normal')),
+      h(Button, { variant: 'secondary', disabled: draft.busy || !draft.message, onClick: draft.test }, t('button.test')),
       h(Button, { icon: 'send', busy: draft.busy, disabled: !draft.message, onClick: draft.send }, t('button.send'))),
     h('div', { style: { flex: 1, minHeight: 0 } }, h(Preview, draft)));
 }

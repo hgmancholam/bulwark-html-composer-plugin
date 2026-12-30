@@ -42,7 +42,7 @@ const created = [];
 
 /** Deletes what the tests of this file created, so the samples stay in view. */
 export async function cleanUp() {
-  for (const { subject, ...boxes } of created.splice(0)) await Promise.all(Object.values(boxes).map((box) => box.remove(subject)));
+  for (const { subject, ...boxes } of created.splice(0)) await Promise.all(Object.values(boxes).flatMap((box) => [box.remove(subject), box.remove(`[TEST] ${subject}`)]));
 }
 
 /** A new draft of the newsletter sample: Bcc, List-Unsubscribe, images and plain text. */

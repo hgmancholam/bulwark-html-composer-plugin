@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { parseMessage } from '../src/lib/message.js';
-import { sendAsIs } from '../src/send.js';
+import { sendAsIs, sendTest } from '../src/send.js';
 
 const file = (name) => new Uint8Array(readFileSync(`test/fixtures/${name}.eml`)).buffer;
 const text = (bytes) => Buffer.from(bytes).toString('latin1');
@@ -20,7 +20,7 @@ beforeEach(() => {
     user: { getIdentities: async () => [{ id: 'x', email: 'other@example.org' }, { id: 'i1', email: 'Alice@example.org' }] },
     email: { getRaw: vi.fn(async () => current), get: async () => ({ mailboxIds: folder }), move: vi.fn(async () => { folder = ['trash']; }) },
     mailboxes: { list: async () => [{ id: 'in', role: 'inbox' }, { id: 'tr', role: 'trash' }] },
-    jmap: { sendRaw: vi.fn(async () => ({ emailAccountId: 'a1' })) },
+    jmap: { sendRaw: vi.fn(async () => ({ emailAccountId: 'a1' })), submitRaw: vi.fn(async () => ({})) },
   };
 });
 const send = async (raw = current, options = draft) => sendAsIs(api, options, { raw, message: await parseMessage(raw) });
@@ -113,4 +113,39 @@ test('a draft without a Message-ID gets the same one each time', async () => {
   await send();
   const ids = api.jmap.sendRaw.mock.calls.map(([bytes]) => text(bytes).match(/^Message-ID: <[0-9a-f]{32}@example\.org>/m)[0]);
   expect(ids[0]).toBe(ids[1]);
+});
+
+const sendMeTest = async (raw = current) => sendTest(api, draft, { raw, message: await parseMessage(raw) });
+
+test('the test goes only to the sender and leaves the draft alone', async () => {
+  expect(await sendMeTest()).toBe('tested');
+  const [bytes, identity, options] = api.jmap.submitRaw.mock.calls[0];
+  expect(identity).toBe('i1');
+  expect(options).toEqual({ envelopeRecipients: ['Alice@example.org'] });
+  expect(body(bytes)).toBe(body(current));
+  expect(text(bytes)).toMatch(/^Subject: \[TEST\] /m);
+  expect(text(bytes)).not.toMatch(/bob@|carol@/);
+  expect(api.ui.confirm.mock.calls[0][0].message).toContain('Alice@example.org');
+  expect(api.jmap.sendRaw).not.toHaveBeenCalled();
+  expect(api.email.move).not.toHaveBeenCalled();
+  expect(stored.size).toBe(0);
+});
+
+test('no test without confirmation, with a changed draft or with a foreign sender', async () => {
+  api.ui.confirm.mockResolvedValueOnce(false);
+  expect(await sendMeTest()).toBe('stopped');
+  const shown = current;
+  current = file('design-cid');
+  expect(await sendMeTest(shown)).toBe('changed');
+  current = new TextEncoder().encode('From: eve@example.org\r\n\r\nx').buffer;
+  expect(await sendMeTest()).toBe('stopped');
+  expect(api.jmap.submitRaw).not.toHaveBeenCalled();
+});
+
+test('a failed test says whether it may have gone out', async () => {
+  api.jmap.submitRaw.mockRejectedValueOnce(new Error('quota'));
+  await sendMeTest();
+  api.jmap.submitRaw.mockRejectedValueOnce(Object.assign(new Error('lost'), { code: 'send_unconfirmed' }));
+  await sendMeTest();
+  expect(api.ui.alert.mock.calls.map(([options]) => options.title)).toEqual(['send.notSent', 'test.unknownTitle']);
 });

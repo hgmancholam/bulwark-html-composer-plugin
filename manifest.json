@@ -80,7 +80,14 @@
       "send.draftKept": "The draft could not be moved to the trash. Delete it yourself so it isn't sent twice.",
       "copy.title": "The original design was kept",
       "copy.message": "This draft opened in Bulwark's editor, which may damage its design. The original is in Drafts as a separate copy. Use that copy to send the design.",
-      "copy.failed": "This draft was not saved, because its original design could not be copied first: {reason}"
+      "copy.failed": "This draft was not saved, because its original design could not be copied first: {reason}",
+      "button.test": "Send me a test",
+      "test.title": "Send a test?",
+      "test.message": "It goes only to {to}, with [TEST] in the subject. The draft does not change.",
+      "test.confirm": "Send test",
+      "test.sent": "Test sent to {to}",
+      "test.unknownTitle": "The test may have been sent",
+      "test.unknown": "The connection failed before the server answered. Check your inbox. The draft did not change."
     },
     "es": {
       "plugin.description": "Previsualiza correos HTML con diseño y envíalos tal como se guardaron.",
@@ -134,7 +141,14 @@
       "send.draftKept": "No se pudo mover el borrador a la papelera. Elimínalo para que no se envíe dos veces.",
       "copy.title": "Se conservó el diseño original",
       "copy.message": "Este borrador se abrió en el editor de Bulwark, que puede dañar su diseño. El original está en Borradores como una copia aparte. Usa esa copia para enviar el diseño.",
-      "copy.failed": "Este borrador no se guardó, porque antes no se pudo copiar su diseño original: {reason}"
+      "copy.failed": "Este borrador no se guardó, porque antes no se pudo copiar su diseño original: {reason}",
+      "button.test": "Enviarme una prueba",
+      "test.title": "¿Enviar una prueba?",
+      "test.message": "Llega solo a {to}, con [TEST] en el asunto. El borrador no cambia.",
+      "test.confirm": "Enviar prueba",
+      "test.sent": "Prueba enviada a {to}",
+      "test.unknownTitle": "Es posible que la prueba se haya enviado",
+      "test.unknown": "La conexión falló antes de que el servidor respondiera. Revisa tu bandeja de entrada. El borrador no cambió."
     }
   }
 }

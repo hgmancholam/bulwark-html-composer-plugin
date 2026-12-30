@@ -93,3 +93,26 @@ test('a phone sends from the page', async ({ page }) => {
   await expectOneCopyEach(sample);
   expect(await sample.alice.find('trash', sample.subject)).toHaveLength(1);
 });
+
+test('Send me a test reaches only the user and leaves the draft identical', async ({ page }) => {
+  const { subject, source, alice, bob, carol } = await newDraft();
+  await drafts(page);
+  await row(page, subject).click();
+  await preview(page);
+  await button(page, 'Send me a test').dblclick();
+  await expect(page.getByText(/It goes only to alice@example\.org/)).toBeVisible();
+  await page.screenshot({ path: '.local/test.png' });
+  await button(page, 'Send test').dblclick();
+  await expect(page.getByText('Test sent to alice@example.org', { exact: true })).toBeVisible();
+  const marked = `[TEST] ${subject}`;
+  await expect.poll(async () => (await alice.find('inbox', marked)).length, { timeout: 15_000 }).toBe(1);
+  await page.waitForTimeout(1500); // A second copy would arrive by now.
+  const [received, ...more] = await alice.find('inbox', marked);
+  expect(more).toHaveLength(0);
+  expect(body(received)).toBe(body(source));
+  expect(head(received)).not.toMatch(/bob@|carol@|^cc:|^bcc:/im);
+  for (const box of [bob, carol]) for (const each of [subject, marked]) expect(await box.find('inbox', each)).toHaveLength(0);
+  for (const each of [subject, marked]) expect(await alice.find('sent', each)).toHaveLength(0);
+  expect(await alice.find('drafts', subject)).toEqual([source]);
+  await expect(button(page, 'Send as is')).toBeEnabled();
+});

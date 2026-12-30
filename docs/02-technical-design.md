@@ -89,7 +89,7 @@ Tested: the image shows and no script runs.
 
 **Double sending:** the button works once at a time. The noted attempt (draft `id`, state and time, no content) outlives a closed tab: if the send was not certainly refused, the next one warns that the draft was or may have been sent. If the draft has no `Message-ID`, the plugin derives it from its bytes, so Bulwark can recognize a repeated send.
 
-**Test send (FR-17):** it is the same process with the subject and recipients changed in the copy that is sent. `envelopeRecipients` contains only the user's address.
+**Test send (FR-17):** it is the same process with the subject, recipients and `Message-ID` changed in the copy that is sent. It goes to the draft's sender, which must be one of the user's identities; the confirmation shows the address. `envelopeRecipients` contains only that address. It uses `submitRaw`, which leaves no copy in Sent.
 
 **Observed in phase 0**
 - `sendRaw` does not modify the body, and it keeps our headers.
