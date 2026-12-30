@@ -65,6 +65,7 @@ To write every new message this way, each user can turn on **Use HTML Composer f
 
 - **Save before leaving the page.** Unsaved changes are kept in that browser and offered the next time, but not on other devices. **On a shared computer, save or discard them:** they stay there unencrypted, even after signing out.
 - Each save puts the previous version in the trash. **Exit**, **Preview** and **Use the traditional editor** save first.
+- To continue a message from Bulwark's editor, use its **HTML editor** button; on a narrow screen it is in **Options**.
 - A scheduled email can be cancelled in Bulwark's **Scheduled** folder until its time.
 - **Options** has no delivery notification or required TLS. Use the traditional editor for those.
 - Images on the user's computer are not sent with an imported file. Use **Insert image**.

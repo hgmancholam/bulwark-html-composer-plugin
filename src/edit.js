@@ -4,7 +4,7 @@ import { escapeText, toText } from './lib/source.js';
 import { accountOf } from './open.js';
 import { carryRecord, moveToTrash } from './send.js';
 
-export const BLANK = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n</head>\n<body>\n<p><br></p>\n</body>\n</html>\n';
+export const BLANK = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n</head>\n<body style="margin:0">\n<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" style="max-width:100%">\n<tr>\n<td style="padding:24px;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1f2937">\n<p style="margin:0 0 16px"><br></p>\n</td>\n</tr>\n</table>\n</body>\n</html>\n';
 const MAX_BYTES = 25 * 1024 * 1024;
 
 const lines = (text = '') => text.replace(/\r\n?/g, '\n');

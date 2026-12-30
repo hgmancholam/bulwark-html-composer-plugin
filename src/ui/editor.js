@@ -5,6 +5,7 @@ import { decode, newDoc, newestOf, openDraft, saveDraft } from '../edit.js';
 import { forDisplay, previewDocument, toDataUrl } from '../lib/display.js';
 import { splitPeople, writePeople } from '../lib/build.js';
 import { parseMessage } from '../lib/message.js';
+import { BLOCKS, changeBlock, imageBlock, insertBlock } from '../lib/blocks.js';
 import { format } from '../lib/format.js';
 import { lineOf, scan, toText, unreachableImages } from '../lib/source.js';
 import { dropUnsaved, findUnsaved, keepUnsaved } from '../lib/unsaved.js';
@@ -17,6 +18,8 @@ import { Warnings } from './preview.js';
 const t = (key, vars) => api.i18n.t(key, vars);
 const IMAGES = 'image/png,image/jpeg,image/gif,image/webp';
 const SHOWN_PROBLEMS = 5;
+const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 40];
+const PALETTE = { title: 'heading', text: 'align-left', button: 'hand-click', list: 'list', columns: 'columns', table: 'table', divider: 'minus', space: 'arrows-vertical' };
 const labelled = { display: 'grid', gridTemplateColumns: '60px minmax(0, 1fr)', alignItems: 'center', gap: 8, fontSize: 13 };
 const column = { display: 'flex', flexDirection: 'column', gap: 12 };
 
@@ -58,7 +61,7 @@ function Preview({ html, files }) {
 }
 
 /** The email where its texts can be typed in. No script can run in this frame. */
-function Visual({ html, files, onChange, onUndo, onSelect, visual }) {
+function Visual({ html, files, onChange, onUndo, onSelect, visual, goTo }) {
   const shown = useRef(html);
   const frame = useRef(null);
   const scroll = useRef(0);
@@ -87,6 +90,8 @@ function Visual({ html, files, onChange, onUndo, onSelect, visual }) {
       },
     });
     doc.defaultView.scrollTo(0, scroll.current);
+    if (goTo.current >= 0) visual.current.selectAt(goTo.current);
+    goTo.current = -1;
   };
   return h('iframe', { key: round, ref: frame, title: t('edit.visual'), sandbox: 'allow-same-origin', srcDoc: VISUAL_FRAME, onLoad: load, style: { width: '100%', height: '100%', border: 0, background: '#fff', colorScheme: 'light' } });
 }
@@ -111,8 +116,16 @@ function LinkField({ link, onChange }) {
 const colorField = (label, value, onChange) =>
   h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 } }, label, h('input', { type: 'color', value: value || '#ffffff', onChange: (event) => onChange(event.target.value), style: { width: 32, height: 28, padding: 2, border: '1px solid #94a3b8', borderRadius: 4, background: 'none' } }));
 
+/** The blocks to add with a click. */
+function Palette({ mobile, onAdd, onImage }) {
+  const grid = mobile ? { display: 'flex', overflowX: 'auto', gap: 6, flexShrink: 0 } : { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 };
+  return h('div', { role: 'group', 'aria-label': t('block.add'), style: grid },
+    Object.entries(PALETTE).map(([block, icon]) => h(Button, { key: block, variant: 'secondary', size: 'sm', icon, onClick: () => onAdd(BLOCKS[block](t)) }, t(`block.${block}`))),
+    h(FileButton, { accept: IMAGES, size: 'sm', icon: 'photo', onFiles: onImage }, t('block.image')));
+}
+
 /** What can be changed in the clicked part of the design. */
-function Selection({ selection, visual, addFile }) {
+function Selection({ selection, visual, addFile, onLink, onBlock }) {
   if (!selection) return h(Text, { size: 'sm', tone: 'muted' }, t('edit.hint'));
   const { image, link, editable } = selection;
   const edit = visual.current;
@@ -125,13 +138,19 @@ function Selection({ selection, visual, addFile }) {
     editable && ['bold', 'italic', 'underline'].map((name) =>
       // Keeps the focus, and with it the selected text, in the email.
       h('span', { key: name, onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: name, label: t(`edit.${name}`), compact: true, onClick: () => edit.format(name) }))),
+    editable && h('span', { onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: 'link', label: t('edit.addLink'), compact: true, onClick: onLink })),
+    ['left', 'center', 'right'].map((align) =>
+      h('span', { key: align, onMouseDown: (event) => event.preventDefault() }, h(ToolbarButton, { icon: `align-${align}`, label: t(`edit.align.${align}`), compact: true, active: selection.align === align, onClick: () => edit.setText('text-align', align) }))),
+    !image && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 } }, t('edit.size'),
+      h(Select, { value: String(selection.size), onChange: (size) => edit.setText('font-size', `${size}px`), options: [...new Set([...SIZES, selection.size])].sort((a, b) => a - b).map((size) => ({ value: String(size), label: String(size) })) })),
     !image && colorField(t('edit.color'), selection.color, (value) => edit.setColor('color', value)),
     colorField(t('edit.background'), selection.background, (value) => edit.setColor('background-color', value)),
     link && h(LinkField, { link, onChange: edit.setLink }),
     image && h('div', { style: { flex: '1 1 200px' } }, h(Field, { label: t('edit.alt') }, h(Input, { value: image.alt, onChange: (event) => edit.setImage({ alt: event.target.value }) }))),
     image && h('div', { style: { width: 110 } }, h(Field, { label: t('edit.width') }, h(Input, { inputMode: 'numeric', value: image.width, onChange: (event) => edit.setImage({ width: event.target.value.replace(/[^\d%]/g, '') || null }) }))),
     image && h(FileButton, { accept: IMAGES, icon: 'photo', onFiles: replace }, t('edit.replaceImage')),
-    !editable && !image && h(Text, { size: 'sm', tone: 'muted' }, t('edit.locked')));
+    !editable && !image && h(Text, { size: 'sm', tone: 'muted' }, t('edit.locked')),
+    h('div', { style: { display: 'flex', flexBasis: '100%' } }, Object.entries({ up: 'arrow-up', down: 'arrow-down', copy: 'copy', remove: 'trash' }).map(([action, icon]) => h(ToolbarButton, { key: action, icon, label: t(`block.${action}`), compact: true, onClick: () => onBlock(action) }))));
 }
 
 // An address that cannot be used stays as it was typed, so nothing is lost.
@@ -226,6 +245,7 @@ function DesignWarnings({ doc }) {
   const unreachable = useMemo(() => unreachableImages(html), [html]);
   return [
     h(Warnings, { key: 'design', missingImages, variables, remoteImages: false }),
+    /href="https:\/\/"/.test(html) && h(Alert, { key: 'links', tone: 'warning', icon: 'alert-triangle' }, t('edit.emptyLink')),
     unreachable.length > 0 && h(Alert, { key: 'unreachable', tone: 'warning', icon: 'alert-triangle' }, t('edit.unreachable', { list: unreachable.slice(0, 5).join(', ') })),
   ];
 }
@@ -306,6 +326,7 @@ function Editor({ first, me, identities, tags, mobile }) {
   const working = useRef(false);
   const code = useRef(null);
   const visual = useRef(null);
+  const goTo = useRef(-1);
   const page = useRef(null);
   // What is typed after Send would not be in what is sent.
   useEffect(() => void page.current?.toggleAttribute('inert', Boolean(busy) && busy !== 'save'), [busy]);
@@ -389,6 +410,27 @@ function Editor({ first, me, identities, tags, mobile }) {
     const at = code.current?.state.selection.main.from ?? now.current.html.length;
     setHtml(`${now.current.html.slice(0, at)}<img src="cid:${added.contentId}" alt="" style="max-width:100%">${now.current.html.slice(at)}`);
   };
+  // The frame is drawn again with the new code, and then shows the part at that place.
+  const restructure = (result, problem) => {
+    if (!result) return void api.toast.info(t(problem));
+    goTo.current = result.at;
+    setSelection(null);
+    setHtml(result.html, true);
+  };
+  const add = (block) => {
+    const { html, at } = visual.current.here();
+    restructure(insertBlock(html, at, block), 'block.unclear');
+  };
+  const addImage = async ([file]) => {
+    const added = await readImage(file);
+    const width = await createImageBitmap(file).then((image) => Math.min(image.width, 552), () => undefined);
+    addFile(added);
+    add(imageBlock(added.contentId, width));
+  };
+  const changePart = (action) => {
+    const { html, at } = visual.current.here();
+    restructure(changeBlock(html, at, action), 'block.cannot');
+  };
   const tidy = () => {
     const next = format(now.current.html);
     if (next === null) api.toast.warning(t('edit.formatErrors'));
@@ -445,10 +487,13 @@ function Editor({ first, me, identities, tags, mobile }) {
         h(ToolbarButton, { icon: 'arrow-forward-up', label: t('edit.redo'), compact: true, disabled: !canRedo, onClick: () => step(true) }))),
     h(DesignWarnings, { doc }),
     doc.ownText && view !== 'text' && doc.html !== doc.textFor && h(Alert, { tone: 'warning', icon: 'alert-triangle' }, t('edit.textStale'), ' ', h(Button, { size: 'sm', variant: 'ghost', onClick: () => change({ ownText: false }) }, t('edit.textReset'))),
-    // A fixed height: if the email moved on a click, a double click would miss.
-    view === 'visual' && h('div', { style: { height: mobile ? 130 : 84, flexShrink: 0, overflowY: 'auto' } }, h(Selection, { selection, visual, addFile })),
     view === 'html' && h(Problems, { html: doc.html }),
-    view === 'visual' && box({}, h(Visual, { html: doc.html, files: doc.files, onChange: (next) => setHtml(next), onUndo: step, onSelect: setSelection, visual })),
+    view === 'visual' && h('div', { style: { display: 'flex', flexDirection: mobile ? 'column' : 'row', gap: 12, flex: '1 1 0', minHeight: 320 } },
+      // A fixed size: if the email moved on a click, a double click would miss.
+      h('div', { style: { ...column, flexShrink: 0, overflowY: 'auto', ...(mobile ? { height: 170 } : { width: 250 }) } },
+        h(Palette, { mobile, onAdd: add, onImage: addImage }),
+        h(Selection, { selection, visual, addFile, onBlock: changePart, onLink: () => restructure(visual.current.addLink(), 'edit.selectFirst') })),
+      box({}, h(Visual, { html: doc.html, files: doc.files, onChange: (next) => setHtml(next), onUndo: step, onSelect: setSelection, visual, goTo }))),
     view === 'html' && h('div', { style: { display: 'flex', gap: 12, flex: '1 1 0', minHeight: 320 } },
       box({}, h(Code, { view: code, label: t('edit.code'), t, value: doc.html, onChange: (next) => setHtml(next), onUndo: step })),
       !mobile && box({}, h(Preview, { html: doc.html, files: doc.files }))),

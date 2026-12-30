@@ -122,6 +122,20 @@ test('names in the email do not replace what the editor uses', async ({ page }) 
   expect(await source()).toBe(html.replace('price', 'cost'));
 });
 
+test('finds the selected part in code already edited, and makes links', async ({ page }) => {
+  const { email, source } = await open(page, '<p>one</p><p>two <b>three</b></p>');
+  await email.getByText('one').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' more');
+  await email.getByText('three').dblclick();
+  const { html, at } = await page.evaluate(() => visual.here());
+  expect(html).toBe(await source());
+  expect(html.slice(at)).toBe('<b>three</b></p>');
+  const link = await page.evaluate(() => visual.addLink());
+  expect(link.html).toMatch(/two (?:<b><a href="https:\/\/">three<\/a><\/b>|<a href="https:\/\/"><b>three<\/b><\/a>)<\/p>$/);
+  expect(link.html.slice(link.at)).toMatch(/^<a /);
+});
+
 test('formats the selected text', async ({ page }) => {
   const { email, source } = await open(page, '<p>one two</p>');
   const text = email.getByText('one two');

@@ -10,6 +10,10 @@ const ALLOWED_FOR = 2 * 60_000;
 const DRAFT_FOR = 10_000;
 // After 10 minutes Bulwark stops waiting and opens its editor under the preview.
 const HOLD_FOR = 9 * 60_000;
+// Bulwark's editor saves 2 seconds after the last change.
+const SAVES_AFTER = 2500;
+const SAVE_LIMIT = 15_000;
+const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
 const htmlOf = (email) =>
   (email.htmlBody ?? [])
@@ -75,6 +79,27 @@ export function createOpener(api) {
   // and composers already checked.
   const accepted = new Set();
   const checked = new Set();
+  // For moving a message to the HTML editor: what the last composer opened
+  // with, the save now running, and the draft each composer saved last.
+  let start = {};
+  let saving = null;
+  const saved = new Map();
+
+  /** Continues in the HTML editor with what is in Bulwark's editor. */
+  async function moveToHtml(composerId) {
+    const t = api.i18n.t;
+    api.toast.info(t('compose.moving'));
+    await wait(SAVES_AFTER);
+    for (let waited = 0; saving === composerId; waited += 250) {
+      if (waited >= SAVE_LIMIT) return api.toast.error(t('compose.notSaved'));
+      await wait(250);
+    }
+    const emailId = saved.get(composerId) ?? start.emailId;
+    if (emailId) await editDraft(api, { emailId, accountId: await accountOf(api, emailId) });
+    else if (start.blank) await api.ui.openPage(EDITOR);
+    // An untouched reply or mail link has no draft, and would arrive empty.
+    else await api.toast.info(t('compose.writeFirst'));
+  }
 
   /** Resolves to true when the user chose Bulwark's editor. */
   async function showPreview(draft) {
@@ -104,6 +129,7 @@ export function createOpener(api) {
     async onBeforeEditDraft(email) {
       opened = null;
       editedAt = Date.now();
+      start = { emailId: email.id };
       if (!api.plugin.settings.autoPreview || !hasDesign(htmlOf(email))) return;
       if (await wasAllowed(email.id)) {
         accepted.add(email.id);
@@ -118,11 +144,12 @@ export function createOpener(api) {
       const reopened = Date.now() - editedAt < DRAFT_FOR;
       opened = null;
       editedAt = 0;
+      // Only a blank new message: reopened drafts and mailto: links also arrive as new.
+      const blank = mode === 'new' && !reopened && !to?.length && !cc?.length && !subject && !body;
+      if (!reopened || mode !== 'new') start = { blank };
       // Bulwark leaves the subject empty when the draft has its "no subject" text.
       const same = draft && mode === 'new' && Date.now() - draft.at < DRAFT_FOR && (to ?? []).join() === draft.to && (!subject || subject === draft.subject);
       if (!same) {
-        // Only a blank new message: reopened drafts and mailto: links also arrive as new.
-        const blank = mode === 'new' && !reopened && !to?.length && !cc?.length && !subject && !body;
         if (!blank || !api.plugin.settings.newMessages) return;
         const normal = await api.storage.get(NORMAL_KEY);
         await api.storage.remove(NORMAL_KEY);
@@ -157,6 +184,7 @@ export function createOpener(api) {
      * the plugin started, or came back after a reload.
      */
     async onBeforeDraftAutoSave({ composerId, draftId }) {
+      saving = composerId;
       if (checked.has(composerId)) return;
       checked.add(composerId);
       if (!draftId || accepted.has(draftId) || !api.plugin.settings.autoPreview) return;
@@ -177,6 +205,7 @@ export function createOpener(api) {
       } catch (error) {
         checked.delete(composerId);
         api.toast.error(api.i18n.t('copy.failed', { reason: error.message }));
+        // Still "saving": a skipped save has not kept the text.
         return false;
       }
       // Not awaited: the save waits for this hook.
@@ -186,9 +215,12 @@ export function createOpener(api) {
     /** What Bulwark's editor saved is not an original to keep. */
     onDraftAutoSave({ draftId }) {
       accepted.add(draftId);
+      if (saving) saved.set(saving, draftId);
+      saving = null;
     },
 
     async onAction({ surface, actionId, context }) {
+      if (surface === 'composer-toolbar-actions') return moveToHtml(context.composerId);
       if (surface !== 'message-row-actions') return;
       const draft = { emailId: context.emailId, accountId: context.accountId ?? (await accountOf(api, context.emailId)) };
       if (actionId === 'edit') await editDraft(api, draft);

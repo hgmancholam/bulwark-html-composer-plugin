@@ -19,6 +19,7 @@ export async function activate() {
   const show = async () => {
     await api.ui.setPages(pages(t));
     await api.ui.setActions('message-row-actions', [action('preview', 'eye'), action('edit', 'pencil')]);
+    await api.ui.setActions('composer-toolbar-actions', [{ id: 'html', label: t('action.html'), icon: 'file-code' }]);
   };
   api.i18n.onLocaleChange(show);
   await show();

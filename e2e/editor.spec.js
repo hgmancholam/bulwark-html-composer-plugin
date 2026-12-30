@@ -251,6 +251,60 @@ test('recipients become chips', async ({ page }) => {
   expect(head(saved)).toContain('To: "Doe, Bob" <bob@example.org>,\r\n alice@example.org');
 });
 
+test('builds an email without code', async ({ page }) => {
+  const { subject, alice } = await track();
+  const frame = await newEmail(page);
+  await frame.getByLabel('Subject').fill(subject);
+  const email = emailOf(frame);
+  await button(frame, 'Title').click();
+  await expect(email.getByText('Your title')).toBeFocused();
+  await page.keyboard.type('Summer sale');
+  await button(frame, 'Center').click();
+  await button(frame, 'Text').click();
+  await expect(email.getByText('Write your text here')).toBeFocused();
+  await page.keyboard.type('Only this week');
+  await button(frame, 'Button').click();
+  await expect(email.getByText('Button text')).toBeVisible();
+  await expect(frame.getByText('has no address yet')).toBeVisible();
+  await page.keyboard.type('Buy');
+  await frame.getByLabel('Link address').fill('https://example.com/buy');
+  await frame.getByLabel('Link address').press('Enter');
+  await expect(frame.getByText('has no address yet')).toBeHidden();
+  await button(frame, 'Move up').click();
+  await button(frame, 'Columns').click();
+  await expect(email.getByText('Write your text here')).toHaveCount(2);
+  await frame.getByRole('group', { name: 'Add' }).locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: PNG });
+  await expect(email.locator('img')).toBeVisible();
+  await button(frame, 'Delete').click();
+  await expect(email.locator('img')).toHaveCount(0);
+  await button(frame, 'Undo').click();
+  await expect(email.locator('img')).toBeVisible();
+  await page.screenshot({ path: '.local/palette.png' });
+  await save(frame);
+  const { html, attachments } = await parseMessage((await alice.find('drafts', subject))[0]);
+  expect(html).toMatch(/text-align: center">Summer sale<\/h1>\s*<p[^>]*><a href="https:\/\/example\.com\/buy"[^>]*>Buy<\/a><\/p>\s*<table[^]*<\/table>\s*<p[^>]*>Only this week<\/p>/);
+  expect(attachments).toHaveLength(1);
+});
+
+test('continues a message from the traditional editor', async ({ page }) => {
+  const { subject, alice } = await track();
+  await drafts(page);
+  await expect(async () => {
+    await page.getByRole('button', { name: /^(Compose|New message)/ }).first().click({ timeout: 2000 });
+    await expect(composer(page)).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
+  await page.locator('[data-composer-subject] input').first().fill(subject);
+  await page.locator('[contenteditable=true]').last().click();
+  await page.keyboard.type('Started here');
+  await page.screenshot({ path: '.local/composer.png' });
+  await page.getByRole('button', { name: 'HTML editor', exact: true }).click();
+  const frame = frameOf(page);
+  await expect(frame.getByLabel('Subject')).toHaveValue(subject, { timeout: 20_000 });
+  await expect(emailOf(frame).getByText('Started here')).toBeVisible();
+  await page.waitForTimeout(3000); // A late save would leave a second draft.
+  expect(await alice.find('drafts', subject)).toHaveLength(1);
+});
+
 test('schedules an email', async ({ page }) => {
   const { subject, alice, bob } = await track();
   const frame = await newEmail(page);
@@ -311,7 +365,7 @@ test('embeds an image and attaches a file', async ({ page }) => {
   await view(frame, 'Visual');
   await emailOf(frame).locator('img').click();
   await frame.getByLabel('Image description').fill('A dot');
-  await frame.locator('input[accept^="image/png"]').setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: PNG });
+  await frame.locator('input[accept^="image/png"]').last().setInputFiles({ name: 'other.png', mimeType: 'image/png', buffer: PNG });
   await save(frame);
   const message = await parseMessage((await alice.find('drafts', subject))[0]);
   expect(message.attachments.map(({ filename, disposition }) => [filename, disposition])).toEqual([['other.png', 'inline'], ['año.txt', 'attachment']]);

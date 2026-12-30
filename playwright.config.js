@@ -13,5 +13,6 @@ export default defineConfig({
     { name: 'firefox', use: { browserName: 'firefox' } },
     { name: 'webkit', use: { browserName: 'webkit' } },
   ],
-  use: { storageState: '.local/session.json', baseURL: 'http://localhost:3100', locale: 'en-US', viewport: { width: 1300, height: 850 }, screenshot: 'only-on-failure' },
+  // Tall, so other drafts in the mailbox do not push the samples out of the list.
+  use: { storageState: '.local/session.json', baseURL: 'http://localhost:3100', locale: 'en-US', viewport: { width: 1300, height: 1800 }, screenshot: 'only-on-failure' },
 });

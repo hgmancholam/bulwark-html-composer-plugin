@@ -93,7 +93,7 @@ test('an old address finds the newest version, unless the old one is back in Dra
 test('a plain text draft keeps its text as the design', async () => {
   raw = new TextEncoder().encode('From: alice@example.org\r\nSubject: x\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nDear Bob, 1 < 2\r\n\r\nBye $& \r\n').buffer;
   const doc = await open();
-  expect(doc.html).toContain('<p>Dear Bob, 1 &lt; 2<br>\n<br>\nBye $&amp;</p>');
+  expect(doc.html).toContain('>Dear Bob, 1 &lt; 2<br>\n<br>\nBye $&amp;</p>');
 });
 
 test('a sender with a character outside ASCII is refused', async () => {

@@ -1,6 +1,9 @@
 import { forDisplay, POLICY } from './display.js';
 import { escapeText, isVoid, scan, setAttribute, setStyle } from './source.js';
 
+const HERE = 'data-hc-here';
+// Not a real address: it finds the link just added.
+const NEW_LINK = 'https://new-link.invalid/';
 // Each element shown carries the index of its start tag in the source.
 const MARK = 'data-hc';
 const INLINE = new Set(['a', 'abbr', 'b', 'big', 'br', 'cite', 'code', 'em', 'font', 'i', 'img', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u', 'wbr']);
@@ -131,6 +134,8 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     // Turns off a bold or italic that comes from the design's styles.
     const off = name === 'span' ? ['font-weight', 'font-style'].filter((each) => node.style.getPropertyValue(each) === 'normal') : [];
     if (off.length > 0) return `<span style="${off.map((each) => `${each}: normal`).join('; ')}">${write(node.childNodes)}</span>`;
+    const href = name === 'a' ? node.getAttribute('href') ?? '' : '';
+    if (isSafeLink(href)) return `<a href="${escapeText(href).replace(/"/g, '&quot;')}">${write(node.childNodes)}</a>`;
     if (!ADDED.has(name)) return write(node.childNodes);
     return name === 'br' ? '<br>' : `<${name}>${write(node.childNodes)}</${name}>`;
   }).join('');
@@ -184,6 +189,7 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
         link: el.closest(`a[${MARK}]`),
         image: nameOf(el) === 'img' ? el : null,
         text: owner(el, (each) => nameOf(each) !== 'img'),
+        block: owner(el, (each) => !INLINE.has(nameOf(each))),
         fill: owner(el, (each) => nameOf(each) !== 'img' && filled(each)) ?? owner(el, (each) => !INLINE.has(nameOf(each))),
       };
       if (!el.isContentEditable) el.setAttribute('data-hc-on', '');
@@ -191,9 +197,39 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
     report();
   }
 
+  /** The code now, and where the selected element starts in it; -1 for none. */
+  function here() {
+    const index = selected ? indexOf(selected.el) : -1;
+    if (index < 0) return { html: source(), at: -1 };
+    const before = tags.get(index);
+    const tag = before ?? slice(tokens[index]);
+    const cut = 1 + tokens[index].name.length;
+    tags.set(index, `${tag.slice(0, cut)} ${HERE}${tag.slice(cut)}`);
+    const marked = source();
+    if (before === undefined) tags.delete(index);
+    else tags.set(index, before);
+    const found = marked.indexOf(` ${HERE}`);
+    return { html: marked.replaceAll(` ${HERE}`, ''), at: found < 0 ? -1 : found - cut };
+  }
+
+  /** Selects the element that starts there, with its first text ready to be replaced. */
+  function selectAt(at) {
+    const el = doc.querySelector(`[${MARK}="${tokens.findIndex(({ type, start }) => type === 'start' && start === at)}"]`);
+    if (!el) return;
+    const walker = doc.createTreeWalker(el, 4, { acceptNode: ({ data }) => (data.trim() ? 1 : 3) });
+    const text = walker.nextNode();
+    const block = text?.parentElement.closest('[contenteditable]');
+    if (block) {
+      block.focus({ preventScroll: true });
+      doc.getSelection().selectAllChildren(text.parentElement);
+    }
+    select(text?.parentElement ?? el.querySelector('img') ?? el);
+    el.scrollIntoView({ block: 'nearest' });
+  }
+
   function report() {
     if (!selected) return onSelect(null);
-    const { el, link, image, text, fill } = selected;
+    const { el, link, image, text, fill, block } = selected;
     const style = (each) => doc.defaultView.getComputedStyle(each);
     const href = link?.getAttribute('href') ?? '';
     onSelect({
@@ -201,6 +237,8 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
       link: link && { href, elsewhere: Boolean(selected.oldHref ?? href) && tokens.some((token) => token.type === 'comment' && html.slice(token.start, token.end).includes(escapeText(selected.oldHref ?? href))) },
       image: image && { alt: image.getAttribute('alt') ?? '', width: image.getAttribute('width') ?? '' },
       color: text && toHex(style(text).color),
+      align: block && ({ start: 'left', '-webkit-center': 'center', '-moz-center': 'center' }[style(block).textAlign] ?? style(block).textAlign),
+      size: text && Math.round(parseFloat(style(text).fontSize)),
       background: fill && toHex(style(fill).backgroundColor),
     });
   }
@@ -308,6 +346,25 @@ export function createVisual(doc, html, { files, onChange, onSelect, onUndo }) {
   listen();
   return {
     source,
+    here,
+    selectAt,
+    /** Makes the selected text a link. Resolves to the new code and its place, or null without a selection. */
+    addLink() {
+      const selection = doc.getSelection();
+      if (selection.isCollapsed || !selection.anchorNode?.parentElement?.isContentEditable) return null;
+      doc.execCommand('createLink', false, NEW_LINK);
+      const html = source();
+      const at = html.indexOf(`<a href="${NEW_LINK}">`);
+      return at < 0 ? null : { html: html.replaceAll(NEW_LINK, 'https://'), at };
+    },
+    setText(property, value) {
+      const el = property === 'text-align' ? selected?.block : selected?.text;
+      if (!el) return;
+      changeTag(el, (tag) => setStyle(tag, property, value));
+      el.style.setProperty(property, value);
+      changed();
+      report();
+    },
     format: (command) => doc.execCommand(command),
     setLink(href) {
       if (!selected?.link) return;

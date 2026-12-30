@@ -120,6 +120,10 @@ When saving changes, the new draft is created first and only then is the previou
 
 **Leaving the page.** Plugins cannot close their page. **Exit** saves and shows the draft in the mail, **Preview** saves and opens the preview dialog over the editor, and **Use the traditional editor** saves and shows the draft, whose next opening goes to Bulwark's editor. **Open in a new tab** saves, opens the editor there and leaves this one, so only one tab holds the draft. **Discard draft** asks first and moves it to the trash. **Expand** only hides the fields: in a real full screen, Bulwark's confirmations would stay behind. After a save the page's address still has the first id, so `savedAs` in `api.storage` leads a reload to the newest version.
 
+**From Bulwark's editor.** The **HTML editor** button waits for Bulwark's own save (2 seconds after the last change) and opens that draft. If the save fails, the message stays where it is. An untouched reply has no draft yet, so the user is asked to change something first. In Bulwark's Pro layout the old tab may stay open and should be closed.
+
+**Blocks (`src/lib/blocks.js`).** Visual mode has a palette: title, text, button, image, list, columns, table, line and space. A block goes below the selected part, or at the end, as a piece of source with inline styles. Blocks can be moved, copied and deleted; nothing else in the source changes. Code with unclosed tags is refused, and a block does not cross an Outlook comment. These are single elements, not templates (D-7).
+
 **Limits**
 
 - **Schedule send** hands the time to `sendRaw` (`delayedUntil`). The mail server must allow it; if not, nothing is sent and the user is told.
@@ -145,6 +149,7 @@ When saving changes, the new draft is created first and only then is the previou
 | `contacts:read` | Suggest recipients (FR-62). Not requested yet | P3 |
 | `compose:open` | Switch to Bulwark's editor (FR-61) | P2 |
 | `settings:read` | List the user's tags for the **Tags** menu | P2 |
+| `ui:composer-toolbar` | **HTML editor** button in Bulwark's editor | P2 |
 
 `http:fetch`, `http:proxy` and `httpOrigins` are not requested: the plugin does not need the network. In the privileged tier this is a rule of our code, not a technical barrier.
 
@@ -172,7 +177,7 @@ When saving changes, the new draft is created first and only then is the previou
   "minAppVersion": "1.26.3",
   "permissions": [
     "email:read", "email:blob-read", "email:send", "email:write",
-    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page",
+    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page", "ui:composer-toolbar",
     "compose:open", "settings:read"
   ],
   "settingsSchema": {

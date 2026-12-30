@@ -210,3 +210,49 @@ test('Edit in the preview and in the list opens the editor', async () => {
   expect(api.ui.openPage.mock.calls).toEqual([['editor', 'd1/own'], ['editor', 'd2/a2']]);
   expect(api.ui.confirm).not.toHaveBeenCalled();
 });
+
+describe('from the traditional editor to the HTML editor', () => {
+  const press = async () => {
+    const done = opener.onAction({ surface: 'composer-toolbar-actions', actionId: 'html', context: { composerId: 'c1' } });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await done;
+  };
+  const blank = { mode: 'new', to: [], cc: [], subject: '', body: '' };
+
+  test('opens the draft of the save that was still running', async () => {
+    await opener.onBeforeCompose(blank);
+    const done = opener.onAction({ surface: 'composer-toolbar-actions', actionId: 'html', context: { composerId: 'c1' } });
+    await vi.advanceTimersByTimeAsync(2000);
+    await opener.onBeforeDraftAutoSave({ composerId: 'c1' });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.ui.openPage).not.toHaveBeenCalled();
+    opener.onDraftAutoSave({ draftId: 'd5' });
+    await vi.advanceTimersByTimeAsync(300);
+    await done;
+    expect(api.ui.openPage).toHaveBeenCalledExactlyOnceWith('editor', 'd5/own');
+  });
+
+  test('stays when the save fails', async () => {
+    await opener.onBeforeCompose(blank);
+    await opener.onBeforeDraftAutoSave({ composerId: 'c1' });
+    await press();
+    expect(api.ui.openPage).not.toHaveBeenCalled();
+    expect(api.toast.error).toHaveBeenCalledWith('compose.notSaved');
+  });
+
+  test('a blank message opens a blank design, and an untouched reply stays', async () => {
+    await opener.onBeforeCompose(blank);
+    await press();
+    expect(api.ui.openPage).toHaveBeenCalledExactlyOnceWith('editor');
+    await opener.onBeforeCompose({ ...compose, mode: 'reply' });
+    await press();
+    expect(api.ui.openPage).toHaveBeenCalledTimes(1);
+    expect(api.toast.info).toHaveBeenLastCalledWith('compose.writeFirst');
+  });
+
+  test('a reopened draft without changes opens itself', async () => {
+    await open(draft('<p>Hello</p>'));
+    await press();
+    expect(api.ui.openPage).toHaveBeenCalledExactlyOnceWith('editor', 'd1/own');
+  });
+});
