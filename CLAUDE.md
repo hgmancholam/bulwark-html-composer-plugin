@@ -6,7 +6,7 @@ Bulwark Webmail plugin to view, compose and send HTML emails without altering th
 
 **Commands:** `npm test`, `npm run build` (writes `dist/`, which Bulwark's extension directory also runs), `npm run zip` (builds and writes `html-composer.zip`), `npm run seed` (sample emails into the local test server), `npm run test:e2e` (browser tests; the plugin must be installed there).
 
-**Releasing:** set the version in `manifest.json` and `package.json`, add its section to `CHANGELOG.md`, and push a `v*` tag. `.github/workflows/publish.yml` submits it to Bulwark's extension directory for review; each version is published only once. Run the workflow by hand for a dry run.
+**Releasing:** set the version in `manifest.json` and `package.json`, add its section to `CHANGELOG.md`, and push a `v*` tag. Then submit the tag for review with "Submit a version" on the extension's page in Bulwark's directory, after a dry run; each version is published only once.
 
 ## Editor
 
