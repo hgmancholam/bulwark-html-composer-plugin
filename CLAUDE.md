@@ -2,7 +2,7 @@
 
 Bulwark Webmail plugin to view, compose and send HTML emails without altering their design. Read `docs/` before writing code: it holds the requirements, the design and the plan. Start with `docs/05-environment-and-references.md` to set up the environment.
 
-**Status:** documentation only. Phase 0 is next (`docs/03-plan-and-tests.md`).
+**Status:** phase 0 is done; no plugin code yet. Phase 1 is next (`docs/03-plan-and-tests.md`), without Jodit or DOMPurify (decision D-11).
 
 ## Required components
 

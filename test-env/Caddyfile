@@ -1,0 +1,9 @@
+{
+	admin off
+	auto_https off
+}
+:3100 {
+	@mail path /jmap /jmap/* /.well-known/jmap /.well-known/oauth-authorization-server
+	reverse_proxy @mail localhost:8080
+	reverse_proxy localhost:3000
+}

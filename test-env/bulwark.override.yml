@@ -1,0 +1,33 @@
+# Overrides for bulwarkmail/plugins test-env: only the services this repository
+# needs, on this machine only. Everything shares one origin, http://localhost:3100,
+# because Bulwark's CSP blocks a mail server on plain http at another origin.
+# All values are for local testing only.
+services:
+  stalwart:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:11587:587"
+      - "127.0.0.1:3100:3100"
+  webmail:
+    image: ghcr.io/bulwarkmail/webmail:1.26.3
+    container_name: bpt-webmail
+    network_mode: "service:stalwart"
+    depends_on:
+      stalwart: { condition: service_healthy }
+    environment:
+      PORT: "3000"
+      JMAP_SERVER_URL: http://localhost:3100
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-local-admin-pass-123}
+      SESSION_SECRET: local-test-only-session-secret-0123456789
+      BULWARK_TELEMETRY_DISABLED: "1"
+      BULWARK_TELEMETRY: "off"
+    volumes:
+      - webmail-data:/app/data
+  proxy:
+    image: caddy:2-alpine
+    container_name: bpt-proxy
+    network_mode: "service:stalwart"
+    volumes:
+      - ${COMPOSER_REPO:?set it to this repository}/test-env/Caddyfile:/etc/caddy/Caddyfile:ro
+volumes:
+  webmail-data:

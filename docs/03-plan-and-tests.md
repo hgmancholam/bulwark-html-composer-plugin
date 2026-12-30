@@ -6,25 +6,46 @@ Version 0.2 · 2026-12-30
 
 ### Phase 0. Technical validation
 
-A minimal plugin, in a local environment, answers these questions before building:
+Done on 2026-12-30 with a probe plugin on Bulwark 1.26.3 and Stalwart 1.4.0, local, in Chromium.
 
-- [ ] Does `onBeforeCompose` stop a draft from opening after `onBeforeEditDraft`?
-- [ ] Does the inner iframe show the HTML with `data:` images and block scripts?
-- [ ] Does `sendRaw` preserve the body byte for byte?
-- [ ] Does `sendRaw` respect the administrator's sending controls?
-- [ ] Does `drafts.create` alter the HTML? Does `importRaw` preserve it?
-- [ ] Does the visual mode iframe allow writing and block the email's scripts?
-- [ ] Does Jodit work inside Bulwark and preserve the sample emails?
-- [ ] Which is the correct identity for the draft's sender?
-- [ ] Can `onBeforeCompose` stop a blank new message and open the plugin's page with `openPage`, also when composing in a separate window?
-
-**Outcome:** technical design corrected with what was observed, and a decision on sending.
+| Question | Result |
+|---|---|
+| Can an admin install a privileged plugin from a ZIP? | Yes. With an `innerHTML` assignment in the code, it is refused |
+| Does `onBeforeCompose` stop a draft from opening after `onBeforeEditDraft`? | Yes, in that order |
+| Does the preview open from that hook? | On desktop, `openDialog` works. On a phone it is refused (`user_action_required`); `openPage` worked from the hook on desktop and has no such rule in the code |
+| Does the inner iframe show `data:` images and block scripts? | Yes |
+| Does `sendRaw` preserve the body byte for byte? | Yes, in both recipients' inboxes and in Sent. Our headers are kept, and no `Bcc` appears |
+| Does `sendRaw` stop a repeated send? | No. The same bytes and `Message-ID` went out twice |
+| Does `sendRaw` respect the administrator's sending controls? | Only classification labels. From the code, it skips send checks, the external recipient question, the disclaimer and the undo delay |
+| Does `drafts.create` alter the HTML? | Yes: it drops `<head>`, `<style>`, the `<body>` tag and Outlook comments |
+| Does `importRaw` preserve it? | Yes, but the draft is marked `$imported` |
+| Does the visual mode iframe allow writing and block the email's scripts? | Yes, if the editor's script uses the nonce of the plugin's own page |
+| Which identity goes with the draft's sender? | `api.user.getIdentities()` returns `id` and `email`: match by address |
+| Can **New message** open the plugin's page? | Yes. Composing in a separate window was not tested |
+| Does Jodit work inside Bulwark? | Not tested: it cannot be installed (D-11) |
 
 ### Phase 1. View and send
 
-P1 requirements. It ends when the nine [acceptance criteria](01-requirements.md#7-acceptance-criteria-for-the-first-release) are met.
+P1 requirements, except that nothing uses Jodit or DOMPurify. Each step ends with its tests passing.
+
+| Step | Work | Done when |
+|---|---|---|
+| 1.1 Project base | `manifest.json`, `package.json`, esbuild, Vitest, MIT `LICENSE`, ZIP script. The build fails on a disallowed license or on code that Bulwark's upload check refuses | The ZIP installs on the local Bulwark |
+| 1.2 Sample emails | The eight `.eml` files in `test/fixtures/` | They import into the local mailbox |
+| 1.3 Message core | `src/lib/`: design detection, `cid:` to `data:` for display, warnings (FR-07), and header changes on the original bytes | Unit tests pass, including that the body never changes |
+| 1.4 Preview | The email in a sandboxed iframe, desktop and mobile widths, sender, recipients, subject, attachments, warnings, English and Spanish | `hostile.eml` runs nothing, and `design-cid.eml` looks right |
+| 1.5 Opening it | Draft hooks, the action in the message list and the automatic opening setting. Dialog on desktop, page on phones | Designed drafts open the preview, and plain ones open Bulwark's editor |
+| 1.6 Send as is | Read again and compare, confirm, lock, `sendRaw`, then move the draft to the trash. `send_unconfirmed` keeps the draft and never retries | Hashes match, a double click sends one email, and a dropped connection keeps the draft |
+| 1.7 Send me a test | The same path, to the user's own address, with `[TEST]` | It reaches only the user, and the draft is identical |
+| 1.8 Release | End-to-end tests for the nine criteria, code review (condition of D-1), installation guide | All nine pass, and the ZIP is ready for the server |
+
+Order: 1.1 to 1.3 come first. 1.4 and 1.6 only depend on 1.3. 1.5 needs 1.4, and 1.7 needs 1.6.
+
+It ends when the nine [acceptance criteria](01-requirements.md#7-acceptance-criteria-for-the-first-release) are met. Before installing on the real server: back up, enable it for one user and send a test to yourself.
 
 ### Phase 2. Two-mode editor
+
+It does not start until D-12 is decided: Bulwark refuses to install the editor library.
 
 P2 requirements, in this order:
 

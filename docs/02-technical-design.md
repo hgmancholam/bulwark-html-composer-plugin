@@ -2,7 +2,7 @@
 
 Version 0.2 · 2026-12-30
 
-Based on the [plugin guide](https://github.com/bulwarkmail/plugins/blob/main/WRITING_PLUGINS.md) and on Bulwark's code (commit `ba85e49`), read on 2026-12-30. **None of this has been tested at runtime yet.** Anything marked *to be validated* is resolved in phase 0.
+Based on the [plugin guide](https://github.com/bulwarkmail/plugins/blob/main/WRITING_PLUGINS.md) and on Bulwark's code (commit `ba85e49`), read on 2026-12-30. The main mechanisms were tested at runtime in [phase 0](03-plan-and-tests.md#phase-0-technical-validation), on Bulwark 1.26.3. Anything still marked *to be validated* was not.
 
 ## 1. How a Bulwark plugin works
 
@@ -29,7 +29,7 @@ The dialog is at most 640 px high. That is why the editor goes in its own page.
 `onBeforeEditDraft` receives the draft, but can only transform it: **it cannot prevent the editor from opening** and has 5 seconds. In Bulwark's code (`components/mail/use-compose-entries.ts`), that hook is followed by `onBeforeCompose`, which can stop the opening if it returns `false`.
 
 1. `onBeforeEditDraft` checks whether the draft has a design, records its `id` and returns `undefined`.
-2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record, opens the preview and returns `false`.
+2. `onBeforeCompose`, if there is a recently recorded `id` and the subject and recipients match, clears the record, opens the preview and returns `false`. On a phone it uses `api.ui.openPage` instead of a dialog, because a dialog there needs a click in the plugin first.
 3. In any other case, it lets the editor open.
 
 **Limits**
@@ -48,7 +48,7 @@ With FR-33 on, the same `onBeforeCompose` hook replaces Bulwark's editor for bla
 
 The editor opens as a full page; it cannot be placed inside Bulwark's composer window.
 
-*To be validated:* that `openPage` works from this hook, also when Bulwark composes in a separate window, and that `api.compose.open` can open an empty message.
+Tested: `openPage` works from this hook. *To be validated:* the same when Bulwark composes in a separate window, and that `api.compose.open` can open an empty message.
 
 ## 4. Reading and showing the message
 
@@ -60,7 +60,7 @@ The editor opens as a full page; it cannot be placed inside Bulwark's composer w
 
 Remote images do not load in the preview. FR-07 requires a warning about it, so that nobody thinks the email is broken.
 
-*To be validated:* that the CSP of the plugin's frame allows the inner iframe with `srcdoc`.
+Tested: the image shows and no script runs.
 
 ## 5. Sending without altering
 
@@ -84,15 +84,16 @@ Remote images do not load in the preview. FR-07 requires a warning about it, so 
 
 **Test send (FR-17):** it is the same process with the subject and recipients changed in the copy that is sent. `envelopeRecipients` contains only the user's address.
 
-*To be validated:*
-- That `sendRaw` does not modify the body.
-- That it respects the administrator's sending controls. If it bypasses them, this must be documented.
-- What it returns when it is unknown whether the message went out.
-- How to obtain the identity that corresponds to the draft's sender.
+**Observed in phase 0**
+- `sendRaw` does not modify the body, and it keeps our headers.
+- It skips the administrator's send checks, the external recipient question, the disclaimer and the undo delay. It applies classification labels, and refuses the send if one is required. The installation guide must say so.
+- When it is unknown whether the message went out, it throws an error with `code: 'send_unconfirmed'`. The plugin does not retry.
+- It does not stop a second identical send, so the plugin needs its own lock.
+- The identity is the one in `api.user.getIdentities()` whose `email` matches the sender. If none matches, sending is blocked with an explanation.
 
 ## 6. Saving drafts
 
-`api.drafts.create` accepts HTML, but the guide states that Bulwark sanitizes the HTML that plugins supply. That may alter the design. The alternative is `api.jmap.importRaw`, also in the privileged tier. This is decided in phase 0 by comparing both results.
+`api.drafts.create` accepts HTML, but the guide states that Bulwark sanitizes the HTML that plugins supply. Tested: it drops `<head>`, `<style>`, the `<body>` tag and Outlook comments. Drafts are saved with `api.jmap.importRaw`, also in the privileged tier, which keeps every byte of the body and marks the draft as imported.
 
 When saving changes, the new draft is created first and only then is the previous one removed.
 
@@ -111,10 +112,10 @@ When saving changes, the new draft is created first and only then is the previou
 **Visual mode security.** Unlike the preview, this iframe needs to run the plugin's editing code:
 
 - It uses `sandbox="allow-scripts"`, without `allow-same-origin`: it is isolated from the plugin and the webmail.
-- A CSP with a `nonce` allows only the editor's script. The email's scripts do not run.
+- The iframe inherits the CSP of the plugin's page, so the editor's script must carry that page's `nonce`. A nonce of our own does not work. The email's scripts do not run.
 - It communicates through `postMessage`. The plugin validates each message and its origin.
 
-*To be validated:* that Bulwark allows this iframe with the webmail's real CSP.
+Tested with a plain editable area, not with Jodit.
 
 ## 8. Permissions
 
@@ -128,7 +129,7 @@ When saving changes, the new draft is created first and only then is the previou
 | `crypto:full` | Required by the privileged tier. The plugin does not use its encryption functions | P1, option A |
 | `identity:read` | Choose the sender | P1 |
 | `ui:message-list` | **Preview** action in the list | P1 |
-| `ui:app-page` | Editor page | P2 |
+| `ui:app-page` | Preview on phones (P1) and editor page (P2) | P1 |
 | `contacts:read` | Suggest recipients (FR-62) | P2 |
 | `compose:open` | Switch to Bulwark's editor (FR-61) | P2 |
 
@@ -157,7 +158,7 @@ When saving changes, the new draft is created first and only then is the previou
   "minAppVersion": "1.26.3",
   "permissions": [
     "email:read", "email:blob-read", "email:send", "email:write",
-    "email:raw-send", "crypto:full", "identity:read", "ui:message-list"
+    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page"
   ],
   "settingsSchema": {
     "autoPreview": { "type": "boolean", "label": "settings.autoPreview", "default": true }
@@ -172,6 +173,6 @@ When saving changes, the new draft is created first and only then is the previou
 | **Open, blocks phase 2.** Bulwark 1.26.3 refuses an admin upload whose code contains an `innerHTML` assignment or `document.write` (`app/api/admin/plugins/route.ts`). Jodit 4.22.5 has both and DOMPurify 3.5.2 has the first. User uploads only get a warning, but can never be privileged | Phase 1 uses neither library. Ask Bulwark's maintainers how to ship an editor library. The check is not bypassed by disguising the code |
 | A Bulwark update changes the hooks | End-to-end tests before updating and a manual action in the list |
 | The privileged tier gives full access to the webmail | Small codebase, review before installing and no external connections |
-| Double sending or loss of the draft | Button lock, draft intact until confirmation and a clear message when in doubt |
+| Double sending or loss of the draft. `sendRaw` does not stop a repeat | Our own lock per draft, draft intact until confirmation and a clear message when in doubt |
 | Visual mode alters parts of the design | Header section kept separately, original intact if there are no edits and round-trip tests |
 | The preview differs from Outlook or Gmail | Test send and a notice in the interface |

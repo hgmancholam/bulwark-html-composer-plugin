@@ -1,6 +1,6 @@
 # Test environment and references
 
-2026-12-30. What was learned from reviewing the official repositories. **Phase 0 has not been done:** there is no code and there are no tests of the plugin inside Bulwark.
+2026-12-30. What was learned from reviewing the official repositories. Phase 0 is done; see the [results](03-plan-and-tests.md#phase-0-technical-validation).
 
 ## Sources
 
@@ -26,27 +26,22 @@ Requires Docker with Compose v2, Node and Python 3. Copies of those repositories
 
 - The `stalwart` service is enough. `up.sh` also starts Nextcloud, Paperless and others that are not used here.
 - It uses Stalwart 1.3.0. To test with 1.4.0, set `STALWART_IMAGE=stalwartlabs/stalwart:v1.4.0` and `STALWART_TAG=1.4.0`.
-- It publishes the ports on all interfaces. This file restricts them to the local machine:
+- It publishes the ports on all interfaces. [`test-env/bulwark.override.yml`](../test-env/bulwark.override.yml) restricts them to the local machine and adds the webmail (`ghcr.io/bulwarkmail/webmail:1.26.3`) and a proxy.
+- The proxy puts Bulwark and Stalwart on one origin. Without it, login fails: Bulwark's CSP only allows a mail server over https or on its own origin.
 
-```yaml
-# local.override.yml
-services:
-  stalwart:
-    ports: !override
-      - "127.0.0.1:18025:8080"
-      - "127.0.0.1:11587:587"
-```
+From the `test-env` folder of `bulwarkmail/plugins`:
 
 ```bash
-cd test-env
+export COMPOSER_REPO=/path/to/bulwark-html-composer-plugin
+export STALWART_IMAGE=stalwartlabs/stalwart:v1.4.0 STALWART_TAG=1.4.0
 bash stalwart/prepare-stalwart-cli.sh
-STALWART_IMAGE=stalwartlabs/stalwart:v1.4.0 STALWART_TAG=1.4.0 \
-  docker compose -f docker-compose.yml -f local.override.yml up -d --build --wait stalwart
+docker compose -f docker-compose.yml -f "$COMPOSER_REPO/test-env/bulwark.override.yml" \
+  up -d --build --wait stalwart webmail proxy
 ```
 
-*Status:* the image with 1.4.0 was built. It was not verified that the server starts or that it creates the accounts.
+Open `http://localhost:3100`. The local administrator password is in the override file. Plugins are off by default: turn them on in the administration console.
 
-**Webmail.** Image `ghcr.io/bulwarkmail/webmail:1.26.3`. It is configured with `JMAP_SERVER_URL`, which must work from both the container and the browser. The official tests look for it at `http://localhost:3100` and use `BULWARK_URL` and `BULWARK_ADMIN_PASSWORD`. *Status:* untested.
+*Status:* it starts, the accounts work, and a plugin installs and runs.
 
 The administrator login allows 5 attempts every 15 minutes, including successful ones. Tests must reuse the session.
 
@@ -89,5 +84,4 @@ With `clean-html` disabled, Jodit does not sanitize anything: DOMPurify is indis
 
 1. Read `CLAUDE.md` and the documents in order.
 2. Set up the environment and confirm that it starts.
-3. Answer the [phase 0](03-plan-and-tests.md#phase-0-technical-validation) questions with a minimal plugin.
-4. Correct the technical design with what was observed, before phase 1.
+3. Follow the steps of [phase 1](03-plan-and-tests.md#phase-1-view-and-send).
