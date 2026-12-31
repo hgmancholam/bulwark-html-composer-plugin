@@ -256,3 +256,14 @@ describe('from the traditional editor to the HTML editor', () => {
     expect(api.ui.openPage).toHaveBeenCalledExactlyOnceWith('editor', 'd1/own');
   });
 });
+
+test('a sent design opens as a new email', async () => {
+  await opener.onAction({ surface: 'message-row-actions', actionId: 'reuse', context: { emailId: 's1' } });
+  expect(api.ui.openPage).toHaveBeenCalledWith('editor', 'copy/s1/own');
+});
+
+test('saves that do not name their composer are each checked', async () => {
+  await opener.onBeforeDraftAutoSave({ draftId: 'd1' });
+  await opener.onBeforeDraftAutoSave({ draftId: 'd2' });
+  expect(api.jmap.importRaw).toHaveBeenCalledTimes(2);
+});

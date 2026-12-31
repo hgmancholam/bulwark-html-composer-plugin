@@ -90,6 +90,8 @@ Priority: **P1** first release, **P2** second, **P3** later.
 | FR-15 | If sending fails, keep the draft and explain the cause. If it is unknown whether it went out, say so and ask the user to check Sent before retrying | P1 |
 | FR-16 | Save a copy in Sent and move the draft to the trash, only after a confirmed send | P1 |
 | FR-17 | Send a test only to the user's own address, with `[TEST]` in the subject and without Cc or Bcc. The draft does not change | P1 |
+| FR-18 | Repeat in the confirmation what looks like a mistake: no subject, unreplaced variables, missing images, images that will not arrive and links without an address. It warns, it does not block | P3 |
+| FR-19 | Start a new email from a sent one, with its content and recipients. The original does not change, and its tags and other headers, such as `List-Unsubscribe`, are not carried over | P3 |
 
 ### Editor: common to both modes
 

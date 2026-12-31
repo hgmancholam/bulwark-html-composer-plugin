@@ -40,6 +40,7 @@ From the phone page or the message list, a plugin cannot open Bulwark's editor o
 - Bulwark's Pro message tab (`components/pro/pro-email-view.tsx`) opens drafts without either hook. Only the copy made before saving protects them there.
 - Each time the hook returns `false`, Bulwark shows "A plugin stopped this." The plugin cannot hide that message.
 
+- Since 1.26.4 `composerId` is optional in `onBeforeDraftAutoSave`. A save without it is checked every time. That version also adds `onPrepareDraftSave`, which can stop a save on closing; the plugin does not use it yet.
 - The order of the two hooks comes from the code, not from a documented contract. An update could change it.
 - `hooks/use-saved-draft.ts`, which restores a draft after a reload, runs the first hook, but the second does not appear in that file. The normal editor would open there.
 - **Fallback if it stops working:** the **Preview** action in the message list (FR-06), which does not depend on these hooks.
@@ -124,6 +125,12 @@ When saving changes, the new draft is created first and only then is the previou
 
 **Blocks (`src/lib/blocks.js`).** Visual mode has the format of the selected part in one row above the email, and a palette beside it: title, text, button, image, list, columns, table, line and space. A block goes below the selected part, or at the end, as a piece of source with inline styles. A block can also be dragged to its place: the plugin follows the pointer itself, because the email's frame runs no scripts, and draws the landing line over the frame, never in the email. The selected block has its own bar over it. Blocks can be moved, copied and deleted; a table row or list item only moves among its own; nothing else in the source changes. Code with unclosed tags is refused, and a block does not cross an Outlook comment. These are single elements, not templates (D-7).
 
+**Contacts (`src/lib/contacts.js`).** The address book is read once, when a recipient field is first used, and stays in memory. Nothing is chosen by itself: Enter takes what was typed unless the arrows or a click picked a contact, so a similar name never replaces an address. Groups are not suggested.
+
+**Signature (`src/lib/signature.js`).** It is a block like the others, added with a click, and it does not change by itself with the sender. Images stored as `data:` become `cid:` files; linked ones stay linked. A signature with unclosed tags is refused.
+
+**Use design as new.** The page's path is `copy/<id>/<account>`. The copy has no draft until it is saved, so nothing can touch the sent email. If the sender is not one of the user's identities, the recipients are left out.
+
 **Limits**
 
 - **Schedule send** hands the time to `sendRaw` (`delayedUntil`). The mail server must allow it; if not, nothing is sent and the user is told.
@@ -146,7 +153,7 @@ When saving changes, the new draft is created first and only then is the previou
 | `identity:read` | Choose the sender | P1 |
 | `ui:message-list` | **Preview** action in the list | P1 |
 | `ui:app-page` | Preview on phones (P1) and editor page (P2) | P1 |
-| `contacts:read` | Suggest recipients (FR-62). Not requested yet | P3 |
+| `contacts:read` | Suggest recipients (FR-62) | P3 |
 | `compose:open` | Switch to Bulwark's editor (FR-61) | P2 |
 | `settings:read` | List the user's tags for the **Tags** menu | P2 |
 | `ui:composer-toolbar` | **HTML editor** button in Bulwark's editor | P2 |

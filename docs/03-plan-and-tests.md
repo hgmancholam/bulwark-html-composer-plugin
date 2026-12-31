@@ -55,7 +55,7 @@ It ends when the nine [acceptance criteria for the editor](01-requirements.md#8-
 
 ### Phase 3. Improvements
 
-P3 requirements: blocks (insert, move, duplicate and delete), more formats, contact suggestions, signatures, compatibility check and locating the selected element in the code.
+P3 requirements. Done: blocks (insert, move, duplicate and delete), more formats, contact suggestions, signatures, warnings in the confirmation and new emails from sent ones. Pending: compatibility check and locating the selected element in the code.
 
 ## 2. Repository structure
 

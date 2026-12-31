@@ -9,7 +9,7 @@ services:
       - "127.0.0.1:11587:587"
       - "127.0.0.1:3100:3100"
   webmail:
-    image: ghcr.io/bulwarkmail/webmail:1.26.3
+    image: ghcr.io/bulwarkmail/webmail:1.26.4
     container_name: bpt-webmail
     network_mode: "service:stalwart"
     depends_on:

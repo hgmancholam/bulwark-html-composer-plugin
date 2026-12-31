@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { newDoc, newestOf, openDraft, saveDraft } from '../src/edit.js';
+import { newDoc, newestOf, openCopy, openDraft, saveDraft } from '../src/edit.js';
 import { parseMessage } from '../src/lib/message.js';
 
 const file = (name) => new Uint8Array(readFileSync(`test/fixtures/${name}.eml`)).buffer;
@@ -123,4 +123,18 @@ test('keeps tags and the star', async () => {
   api.email.get = async (id) => ({ ...(await get(id)), keywords: ['$label:red', '$flagged'] });
   await save(await open());
   expect(api.jmap.importRaw.mock.calls[0][2].keywords).toEqual({ '$label:red': true, $flagged: true, $draft: true, $seen: true });
+});
+
+test('a copy is a new email, and the original stays', async () => {
+  const me = [{ name: 'Alice', email: 'Alice@example.org' }];
+  const original = await open();
+  const copy = await openCopy(api, { emailId: 'd1', accountId: 'a1' }, me, same);
+  expect(copy).toMatchObject({ draft: null, keywords: [], to: original.to, bcc: original.bcc, subject: original.subject, html: original.html });
+  await save(copy);
+  expect(api.email.move).not.toHaveBeenCalled();
+  const [bytes, , options] = api.jmap.importRaw.mock.calls[0];
+  expect(options.accountId).toBeUndefined();
+  expect(Buffer.from(bytes).toString('latin1')).not.toMatch(/^(?:List-Unsubscribe|Message-ID|In-Reply-To):/im);
+  // Someone else's email: their recipients are not the user's.
+  expect(await openCopy(api, { emailId: 'd1' }, [{ name: 'Eve', email: 'eve@example.org' }], same)).toMatchObject({ from: { address: 'eve@example.org' }, to: '', cc: '', bcc: '' });
 });

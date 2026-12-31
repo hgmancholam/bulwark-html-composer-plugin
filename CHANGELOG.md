@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The confirmation before sending repeats what looks like a mistake: no subject, unreplaced variables, missing images, and links without an address.
+- **Use design as new** in Sent starts a new email from one already sent.
+- Recipient fields suggest your contacts. This needs a new permission, `contacts:read`.
+- A **Signature** block adds the signature of the chosen sender, with its images.
+- Tested with Bulwark 1.26.4. Its saves may not name their composer; the original of a designed draft is protected there too.
+
 ## 1.2.0
 
 - Scheduling looks and works like in Bulwark's editor: Send and its arrow are one button, with the usual times in one click, or any date and time.

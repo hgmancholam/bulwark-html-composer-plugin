@@ -2,7 +2,7 @@
 
 Plugin for [Bulwark Webmail](https://github.com/bulwarkmail/webmail) to create, preview and send designed HTML emails without the webmail editor altering them.
 
-**Status:** version 1.2.0 previews designed drafts, sends them as is or as a test, and writes and edits HTML emails. It is ready to install, and has only been tested on a local server.
+**Status:** version 1.2.0 previews designed drafts, sends them as is or as a test, and writes and edits HTML emails. It is in use on real servers. Its automated tests run on a local one.
 
 ## The problem
 
@@ -30,10 +30,11 @@ The plugin asks only for what it uses. It makes no network requests of its own a
 | `email:blob-read` | Read the draft's original source, with its images |
 | `email:send` | Open designed drafts in the preview instead of Bulwark's editor, and protect the original before Bulwark saves over it |
 | `email:write` | Move a sent or discarded draft to the trash, and keep its tags |
-| `identity:read` | Choose the sender |
+| `identity:read` | Choose the sender and add their signature |
+| `contacts:read` | Suggest recipients while typing. Contacts are not stored |
 | `compose:open` | Continue in Bulwark's editor |
 | `settings:read` | List the user's tags |
-| `ui:message-list` | **Preview design** and **Edit design** in the message list |
+| `ui:message-list` | **Preview design**, **Edit design** and **Use design as new** in the message list |
 | `ui:app-page` | The editor and preview pages |
 | `ui:composer-toolbar` | The **HTML editor** button in Bulwark's editor |
 

@@ -39,6 +39,11 @@ export const pages = (t) => [{ id: EDITOR, title: t('edit.page'), icon: 'file-co
 
 export const editDraft = (api, { emailId, accountId }) => api.ui.openPage(EDITOR, [emailId, accountId].filter(Boolean).join('/'));
 
+/** The start of the editor's path for a new email made from another. */
+export const COPY = 'copy';
+
+export const reuse = (api, { emailId, accountId }) => api.ui.openPage(EDITOR, [COPY, emailId, accountId].filter(Boolean).join('/'));
+
 /** Opens Bulwark's editor for a new message, past `newMessages`. */
 export async function writeNormally(api) {
   await api.storage.set(NORMAL_KEY, Date.now());
@@ -191,7 +196,8 @@ export function createOpener(api) {
      */
     async onBeforeDraftAutoSave({ composerId, draftId }) {
       saving = composerId;
-      if (checked.has(composerId)) return;
+      // Since Bulwark 1.26.4 a save may not say which composer it comes from.
+      if (composerId && checked.has(composerId)) return;
       checked.add(composerId);
       if (!draftId || accepted.has(draftId) || !api.plugin.settings.autoPreview) return;
       let accountId;
@@ -230,6 +236,7 @@ export function createOpener(api) {
       if (surface !== 'message-row-actions') return;
       const draft = { emailId: context.emailId, accountId: context.accountId ?? (await accountOf(api, context.emailId)) };
       if (actionId === 'edit') await editDraft(api, draft);
+      else if (actionId === 'reuse') await reuse(api, draft);
       else if (await showPreview(draft)) await openNormally(api, draft);
     },
   };

@@ -1,5 +1,6 @@
 import { recipientsOf } from './lib/message.js';
 import { checkHeaders, prepareSend, prepareTest } from './lib/outgoing.js';
+import { sendWarnings } from './lib/warnings.js';
 
 // What is known about a draft's sending, kept in the browser: only the state
 // and the time. It outlives a closed tab, so a second send always asks first.
@@ -213,11 +214,13 @@ export async function sendAsIs(api, draft, { raw, message }, at) {
   ];
   if (items.length > MAX_LINES || items.some((item, i) => item.length > 500 && i < items.length - 1)) return stop(api, t('send.tooMany'));
 
+  const warnings = sendWarnings(message, t);
   let bytes;
   for (;;) {
+    const before = earlier && t(earlier.state === 'sent' ? 'send.alreadySent' : 'send.maybeSent', { date: new Date(earlier.at).toLocaleString(api.i18n.locale) });
     const confirmed = await api.ui.confirm({
       title: t(earlier ? 'send.againTitle' : at ? 'send.laterTitle' : 'send.title'),
-      message: earlier ? t(earlier.state === 'sent' ? 'send.alreadySent' : 'send.maybeSent', { date: new Date(earlier.at).toLocaleString(api.i18n.locale) }) : undefined,
+      message: [before, ...warnings.map((each) => `⚠ ${each}`)].filter(Boolean).join('\n') || undefined,
       items,
       detail: t(at ? 'send.undoLater' : 'send.noUndo'),
       confirmLabel: t(earlier ? 'send.again' : at ? 'send.later' : 'send.confirm'),

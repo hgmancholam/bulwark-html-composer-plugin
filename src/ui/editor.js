@@ -1,17 +1,20 @@
 import api from '@plugin-host';
 import { Alert, Button, Chip, DateField, EmptyState, ErrorState, Field, FileButton, Icon, Input, Loading, Menu, Row, Segmented, Select, Text, Textarea, TimeField, ToolbarButton } from '@plugin-host/ui';
-import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { decode, newDoc, newestOf, openDraft, ownText, saveDraft } from '../edit.js';
+import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { copyId, decode, newDoc, newestOf, openCopy, openDraft, ownText, saveDraft } from '../edit.js';
 import { forDisplay, previewDocument, toDataUrl } from '../lib/display.js';
 import { splitPeople, writePeople } from '../lib/build.js';
 import { parseMessage } from '../lib/message.js';
 import { BLOCKS, changeBlock, dropBlock, imageBlock, insertBlock, moveBlock } from '../lib/blocks.js';
+import { peopleOf, suggest } from '../lib/contacts.js';
 import { format } from '../lib/format.js';
 import { scheduleTimes } from '../lib/schedule.js';
+import { hasSignature, signatureBlock } from '../lib/signature.js';
 import { lineOf, scan, toText, unreachableImages } from '../lib/source.js';
 import { dropUnsaved, findUnsaved, keepUnsaved } from '../lib/unsaved.js';
 import { createVisual, isSafeLink, VISUAL_FRAME } from '../lib/visual.js';
-import { accountOf, askPreview, confirmNormalEditor, openInTab, openNormally, showInMail, writeNormally } from '../open.js';
+import { hasEmptyLink } from '../lib/warnings.js';
+import { accountOf, askPreview, confirmNormalEditor, COPY, openInTab, openNormally, showInMail, writeNormally } from '../open.js';
 import { moveToTrash, sendAsIs, sendTest, TAG } from '../send.js';
 import { Code } from './code.js';
 import { Warnings } from './preview.js';
@@ -158,6 +161,7 @@ const DRAWINGS = {
   columns: [frameOf(5, 4, 17, 20), frameOf(26, 4, 17, 20), bar(9, 9, 9), bar(9, 15, 6), bar(30, 9, 9), bar(30, 15, 6)],
   table: [frameOf(6, 4, 36, 20), bar(6, 10, 36, 1.5), bar(6, 16.5, 36, 1.5), bar(23.5, 4, 1.5, 20)],
   divider: [bar(6, 6, 24, 2.5), bar(4, 13, 40, 2, ACCENT), bar(6, 20, 24, 2.5)],
+  signature: [h('path', { key: 'p', d: 'M7 17c4-12 9-14 8-7s-5 10-2 9 5-8 7-7-1 6 2 5 3-4 6-4 3 3 7 1', fill: 'none', stroke: ACCENT, strokeWidth: 2, strokeLinecap: 'round' }), bar(6, 23, 36, 1.5)],
   space: [bar(6, 3, 36, 2.5), bar(6, 22.5, 36, 2.5), h('path', { key: 'p', d: 'M24 8v12M21 11l3-3 3 3M21 17l3 3 3-3', fill: 'none', stroke: ACCENT, strokeWidth: 1.5 })],
 };
 // The trash buttons look like the one in Bulwark's editor.
@@ -178,6 +182,10 @@ const STYLES = `.hc-danger{display:flex}
 .hc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:60px;min-width:78px;padding:6px 2px;border:1px solid var(--color-border,#cbd5e1);border-radius:8px;background:var(--color-card,transparent);color:inherit;font:500 12px/1.2 inherit;font-family:inherit;cursor:grab;user-select:none;transition:border-color .12s,background-color .12s,transform .12s}
 .hc-tile:hover{border-color:${ACCENT};background:var(--color-muted,#f1f5f9);transform:translateY(-1px)}
 .hc-tile:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
+.hc-people{position:absolute;z-index:20;top:calc(100% + 4px);inset-inline-start:0;min-width:100%;max-width:min(420px,80vw);box-sizing:border-box;margin:0;padding:4px;list-style:none;border:1px solid var(--color-border,#cbd5e1);border-radius:8px;background:var(--color-popover,#fff);color:var(--color-popover-foreground,inherit);box-shadow:0 8px 16px -4px rgb(0 0 0/.2)}
+.hc-people li{padding:6px 10px;border-radius:6px;font-size:13px;line-height:18px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc-people li:hover,.hc-people li[aria-selected=true]{background:var(--color-muted,#f1f5f9)}
+.hc-people small{margin-inline-start:6px;font-size:12px;color:${LINES}}
 @media (prefers-reduced-motion:reduce){.hc-tile{transition:none}.hc-tile:hover{transform:none}}`;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -228,11 +236,12 @@ function SendButtons({ busy, mobile, onSend, onSchedule }) {
 }
 
 /** The blocks to add with a click, or to drag to their place. */
-function Palette({ mobile, onAdd, onImage, onDrag }) {
+function Palette({ mobile, onAdd, onImage, onSignature, onDrag }) {
   const picker = useRef(null);
   const dragged = useRef(false);
   const spot = useRef(null);
   const use = (block, where) => {
+    if (block === 'signature') return onSignature(where);
     if (block !== 'image') return onAdd(BLOCKS[block](t), where);
     spot.current = where;
     picker.current.click();
@@ -240,7 +249,8 @@ function Palette({ mobile, onAdd, onImage, onDrag }) {
   const grid = mobile ? { display: 'flex', overflowX: 'auto', gap: 6, flexShrink: 0 } : { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 };
   return h('div', { style: { ...column, flexShrink: 0 } },
     h('div', { role: 'group', 'aria-label': t('block.add'), style: grid },
-      Object.entries(DRAWINGS).map(([block, drawing]) => h('button', {
+      // Without a signature there is nothing to add.
+      Object.entries(DRAWINGS).filter(([block]) => block !== 'signature' || onSignature).map(([block, drawing]) => h('button', {
         key: block,
         type: 'button',
         className: 'hc-tile',
@@ -322,8 +332,16 @@ function Overlay({ box, line, dragging, onBlock, onDrag }) {
 // An address that cannot be used stays as it was typed, so nothing is lost.
 const textOf = ({ name, address, valid }) => (valid ? writePeople([{ name, address }]) : [name, address].filter(Boolean).join(' '));
 
-/** A field of recipients: each complete one becomes a chip. `value` is always the whole text. */
-function People({ label, value, onChange }) {
+/**
+ * A field of recipients: each complete one becomes a chip. `value` is always
+ * the whole text. `contacts` resolves to the people to suggest.
+ */
+function People({ label, value, onChange, contacts }) {
+  const [known, setKnown] = useState([]);
+  // The suggestion the arrows are on. None at first: Enter must take what was typed.
+  const [active, setActive] = useState(-1);
+  const [open, setOpen] = useState(false);
+  const list = useId();
   const [people, setPeople] = useState(() => splitPeople(value));
   const [typed, setTyped] = useState('');
   const put = (next, text) => {
@@ -331,18 +349,42 @@ function People({ label, value, onChange }) {
     setTyped(text);
     onChange([...next.map(textOf), text.trim()].filter(Boolean).join(', '));
   };
-  const add = () => typed.trim() && put([...people, ...splitPeople(typed)], '');
+  const matches = suggest(known, typed, people);
+  const found = open ? matches : [];
+  const close = () => {
+    setOpen(false);
+    setActive(-1);
+  };
+  const add = () => {
+    close();
+    if (typed.trim()) put([...people, ...splitPeople(typed)], '');
+  };
+  const pick = (person) => {
+    close();
+    put([...people, { ...person, valid: true }], '');
+  };
   const type = (text) => {
-    const found = /[,;]\s*$/.test(text) ? splitPeople(text.replace(/[,;]\s*$/, '')) : [];
+    setOpen(true);
+    setActive(-1);
+    const complete = /[,;]\s*$/.test(text) ? splitPeople(text.replace(/[,;]\s*$/, '')) : [];
     // "Doe, John" is still a name: only complete addresses are taken.
-    if (found.length > 0 && found.every(({ valid }) => valid)) put([...people, ...found], '');
+    if (complete.length > 0 && complete.every(({ valid }) => valid)) put([...people, ...complete], '');
     else put(people, text);
   };
   const keys = (event) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter') {
+    if (matches.length > 0 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
-      add();
+      setOpen(true);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive(active < 0 && step < 0 ? matches.length - 1 : (active + step + matches.length) % matches.length);
+    } else if (event.key === 'Escape' && found.length > 0) {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (found[active]) pick(found[active]);
+      else add();
     } else if (event.key === 'Backspace' && !typed && people.length > 0) {
       event.preventDefault();
       put(people.slice(0, -1), textOf(people.at(-1)));
@@ -361,7 +403,11 @@ function People({ label, value, onChange }) {
           onRemove: () => put(people.filter((each) => each !== person), typed),
         });
       }),
-      h('div', { style: { flex: '1 1 140px', minWidth: 0 } }, h(Input, { 'aria-label': label, value: typed, onChange: (event) => type(event.target.value), onKeyDown: keys, onBlur: add }))));
+      h('div', { style: { position: 'relative', flex: '1 1 140px', minWidth: 0 } },
+        h(Input, { 'aria-label': label, role: 'combobox', autoComplete: 'off', 'aria-autocomplete': 'list', 'aria-expanded': found.length > 0, 'aria-controls': list, 'aria-activedescendant': found[active] ? `${list}-${active}` : undefined, value: typed, onFocus: () => contacts().then(setKnown), onChange: (event) => type(event.target.value), onKeyDown: keys, onBlur: add }),
+        // Kept focus: leaving the field would first add what is typed.
+        found.length > 0 && h('ul', { id: list, role: 'listbox', 'aria-label': t('edit.contacts'), className: 'hc-people', onMouseDown: (event) => event.preventDefault() },
+          found.map((person, i) => h('li', { key: person.address, id: `${list}-${i}`, role: 'option', 'aria-selected': i === active, onClick: () => pick(person) }, person.name || person.address, person.name && h('small', null, person.address)))))));
 }
 
 const counted = (label, n) => (n > 0 ? `${label} (${n})` : label);
@@ -411,7 +457,7 @@ function DesignWarnings({ doc }) {
   const unreachable = useMemo(() => unreachableImages(html), [html]);
   return [
     h(Warnings, { key: 'design', missingImages, variables, remoteImages: false }),
-    /href="https:\/\/"/.test(html) && h(Alert, { key: 'links', tone: 'warning', icon: 'alert-triangle' }, t('edit.emptyLink')),
+    hasEmptyLink(html) && h(Alert, { key: 'links', tone: 'warning', icon: 'alert-triangle' }, t('edit.emptyLink')),
     unreachable.length > 0 && h(Alert, { key: 'unreachable', tone: 'warning', icon: 'alert-triangle' }, t('edit.unreachable', { list: unreachable.slice(0, 5).join(', ') })),
   ];
 }
@@ -495,6 +541,13 @@ function Editor({ first, me, identities, tags, mobile }) {
   const visual = useRef(null);
   const goTo = useRef(-1);
   const [drag, setDrag] = useState(null);
+  const loading = useRef(null);
+  // Read once, when a field of recipients is first used. Without them one can still type.
+  const contacts = () => (loading.current ??= api.contacts.list().then(peopleOf).catch((error) => {
+    api.log.warn(`Could not read the contacts: ${error?.message}`);
+    loading.current = null;
+    return [];
+  }));
   const page = useRef(null);
   // What is typed after Send would not be in what is sent.
   useEffect(() => void page.current?.toggleAttribute('inert', Boolean(busy) && busy !== 'save'), [busy]);
@@ -626,6 +679,13 @@ function Editor({ first, me, identities, tags, mobile }) {
     addFile(added);
     add(imageBlock(added.contentId, width), spot);
   };
+  const sender = identities.find(({ email }) => email.toLowerCase() === doc.from.address.toLowerCase());
+  const addSignature = (spot) => {
+    const signature = signatureBlock(sender);
+    if (!signature) return void api.toast.warning(t('block.badSignature'));
+    signature.files.forEach(addFile);
+    add(signature.block, spot);
+  };
   const changePart = (action) => {
     const { html, at } = visual.current.here();
     restructure(changeBlock(html, at, action), 'block.cannot');
@@ -665,7 +725,7 @@ function Editor({ first, me, identities, tags, mobile }) {
     !wide && h('div', { style: { display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: '6px 16px' } },
       h('label', { style: labelled }, t('preview.from'),
         h(Select, { block: true, value: doc.from.address, onChange: (address) => change({ from: senders.find((each) => each.address === address) }), options: senders.map(({ name, address }) => ({ value: address, label: name ? `${name} <${address}>` : address })) })),
-      ['to', 'cc', 'bcc'].map((key) => h(People, { key, label: t(`preview.${key}`), value: doc[key], onChange: (value) => value !== now.current[key] && change({ [key]: value }) })),
+      ['to', 'cc', 'bcc'].map((key) => h(People, { key, contacts, label: t(`preview.${key}`), value: doc[key], onChange: (value) => value !== now.current[key] && change({ [key]: value }) })),
       field('subject', t('preview.subject'), { gridColumn: '1 / -1' })),
     !wide && h(Row, null,
       h(FileButton, { multiple: true, size: 'sm', icon: 'paperclip', onFiles: attach }, t('edit.attach')),
@@ -684,7 +744,7 @@ function Editor({ first, me, identities, tags, mobile }) {
     view === 'html' && h(Problems, { html: doc.html }),
     view === 'visual' && h(FormatBar, { selection, visual, addFile, onLink: () => restructure(visual.current.addLink(), 'edit.selectFirst') }),
     view === 'visual' && h('div', { style: { display: 'flex', flexDirection: mobile ? 'column' : 'row', gap: 12, flex: '1 1 0', minHeight: 320 } },
-      h('div', { style: { flexShrink: 0, ...(mobile ? {} : { width: 184, overflowY: 'auto' }) } }, h(Palette, { mobile, onAdd: add, onImage: addImage, onDrag: startDrag })),
+      h('div', { style: { flexShrink: 0, ...(mobile ? {} : { width: 184, overflowY: 'auto' }) } }, h(Palette, { mobile, onAdd: add, onImage: addImage, onSignature: hasSignature(sender) && addSignature, onDrag: startDrag })),
       box({}, h(Visual, { html: doc.html, files: doc.files, onChange: (next) => setHtml(next), onUndo: step, onSelect: setSelection, visual, goTo, drag, onBlock: changePart, onDrag: startDrag })),
       drag && h('div', { style: { position: 'fixed', left: drag.x + 12, top: drag.y + 12, zIndex: 50, padding: '6px 10px', borderRadius: 8, background: '#2563eb', color: '#fff', fontSize: 12, fontWeight: 500, pointerEvents: 'none', opacity: drag.spot ? 1 : 0.6 } }, drag.label)),
     view === 'html' && h('div', { style: { display: 'flex', gap: 12, flex: '1 1 0', minHeight: 320 } },
@@ -695,7 +755,7 @@ function Editor({ first, me, identities, tags, mobile }) {
     view === 'text' && box({}, h(Textarea, { 'aria-label': t('edit.text'), value: ownText(doc) ? doc.text : toText(doc.html, decode), onChange: (event) => change({ text: event.target.value, textFor: now.current.html, ownText: true }), style: area })));
 }
 
-/** `path` is the draft's id and account; empty for a new email. */
+/** `path` is the draft's id and account, after `copy` to make a new email from that message; empty for a blank one. */
 export function EditorPage({ path, deviceType }) {
   const [state, setState] = useState({});
   const [attempt, setAttempt] = useState(0);
@@ -703,14 +763,16 @@ export function EditorPage({ path, deviceType }) {
     let current = true;
     setState({});
     (async () => {
-      const [pathId, pathAccount] = (path ?? '').split('/');
+      const parts = (path ?? '').split('/');
+      const copy = parts[0] === COPY && parts.length > 1;
+      const [pathId, pathAccount] = copy ? parts.slice(1) : parts;
       const accountId = pathId && (pathAccount || (await accountOf(api, pathId)));
-      const emailId = pathId && (await newestOf(api, pathId, accountId));
+      const emailId = copy ? pathId : pathId && (await newestOf(api, pathId, accountId));
       const [identities, tags] = await Promise.all([api.user.getIdentities(), api.keywords.list().catch(() => [])]);
       const me = identities[0]?.email ?? '';
-      const unsaved = await findUnsaved(emailId ? draftKey(me, { emailId, accountId }) : newKey(me)).catch(() => undefined);
-      const open = () => (emailId ? openDraft(api, { emailId, accountId }) : newDoc(identities[0]));
-      return { identities, tags, me, unsaved, open, doc: unsaved ? null : await open() };
+      const unsaved = await findUnsaved(copy ? newKey(me) + copyId(emailId) : emailId ? draftKey(me, { emailId, accountId }) : newKey(me)).catch(() => undefined);
+      const open = () => (copy ? openCopy(api, { emailId, accountId }, identities) : emailId ? openDraft(api, { emailId, accountId }) : newDoc(identities[0]));
+      return { identities, tags, me, copy, unsaved, open, doc: unsaved ? null : await open() };
     })().then((next) => current && setState(next), (error) => current && setState({ error }));
     return () => {
       current = false;
@@ -737,5 +799,5 @@ export function EditorPage({ path, deviceType }) {
     });
   }
   if (!doc) return h(Loading, { label: t('preview.loading') });
-  return h(Editor, { first: { doc, dirty: Boolean(unsaved) }, me: state.me, identities: state.identities, tags: state.tags, mobile: deviceType === 'mobile' });
+  return h(Editor, { first: { doc, dirty: Boolean(unsaved) || state.copy }, me: state.me, identities: state.identities, tags: state.tags, mobile: deviceType === 'mobile' });
 }

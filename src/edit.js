@@ -50,6 +50,21 @@ export async function openDraft(api, { emailId, accountId }, toCharacters = deco
   };
 }
 
+/** What unsaved changes to a copy are kept under, so a reload finds them. */
+export const copyId = (emailId) => `copy-${emailId}|`;
+
+/**
+ * A new email with the content of another, which stays as it is. Its tags and
+ * other headers belong to the original. Unless the user sent it, so do its
+ * recipients.
+ */
+export async function openCopy(api, source, identities, toCharacters = decode) {
+  const doc = await openDraft(api, source, toCharacters);
+  const own = identities.some(({ email }) => email.toLowerCase() === doc.from.address.toLowerCase());
+  const { from, to, cc, bcc } = own ? doc : newDoc(identities[0]);
+  return { ...doc, from, to, cc, bcc, keywords: [], draft: null, id: copyId(source.emailId) };
+}
+
 const SAVED_AS = 'savedAs';
 
 /** The page's address keeps the first id after a save, so a reload must find the newest. */

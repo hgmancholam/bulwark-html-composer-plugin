@@ -26,7 +26,7 @@ Requires Docker with Compose v2, Node and Python 3. Copies of those repositories
 
 - The `stalwart` service is enough. `up.sh` also starts Nextcloud, Paperless and others that are not used here.
 - It uses Stalwart 1.3.0. To test with 1.4.0, set `STALWART_IMAGE=stalwartlabs/stalwart:v1.4.0` and `STALWART_TAG=1.4.0`.
-- It publishes the ports on all interfaces. [`test-env/bulwark.override.yml`](../test-env/bulwark.override.yml) restricts them to the local machine and adds the webmail (`ghcr.io/bulwarkmail/webmail:1.26.3`) and a proxy.
+- It publishes the ports on all interfaces. [`test-env/bulwark.override.yml`](../test-env/bulwark.override.yml) restricts them to the local machine and adds the webmail (`ghcr.io/bulwarkmail/webmail:1.26.4`) and a proxy.
 - The proxy puts Bulwark and Stalwart on one origin. Without it, login fails: Bulwark's CSP only allows a mail server over https or on its own origin.
 
 From the `test-env` folder of `bulwarkmail/plugins`:

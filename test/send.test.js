@@ -234,3 +234,14 @@ test('a draft Bulwark refuses to move goes to the trash once it has its folders'
   expect(await run(moveToTrash(quiet, { emailId: 'd3' }))).toBe(false);
   expect(kept.size).toBe(0);
 });
+
+test('the confirmation repeats what looks like a mistake, and still lets it go', async () => {
+  const source = (subject, html) => new TextEncoder().encode(`From: alice@example.org\r\nTo: bob@example.org\r\n${subject}Content-Type: text/html\r\n\r\n${html}`).buffer;
+  current = source('', '<p>Hi {{name}}</p><img src="cid:gone"><a href="https://">Go</a><img src="C:/logo.png">');
+  expect(await send()).toBe('sent');
+  expect(api.ui.confirm.mock.calls[0][0].message.split('\n')).toEqual(['⚠ send.noSubject', '⚠ warn.variables {{name}}', '⚠ warn.missingImages gone', '⚠ edit.emptyLink', '⚠ edit.unreachable C:/logo.png']);
+  stored.clear();
+  current = source('Subject: Hi\r\n', '<p>Hi</p>');
+  await send();
+  expect(api.ui.confirm.mock.calls[1][0].message).toBeUndefined();
+});

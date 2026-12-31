@@ -4,16 +4,23 @@ import { expect } from '@playwright/test';
 const SERVER = 'http://localhost:3100'; // Never a real server.
 
 /** Direct access to a local mailbox, to check what really arrived. */
-async function mailbox(user) {
+export async function mailbox(user) {
   const headers = { Authorization: `Basic ${btoa(`${user}@example.org:test-pass-123`)}` };
   const account = (await (await fetch(`${SERVER}/.well-known/jmap`, { headers })).json()).primaryAccounts['urn:ietf:params:jmap:mail'];
   const call = async (method, args) => {
-    const body = JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ietf:params:jmap:submission'], methodCalls: [[method, { accountId: account, ...args }, '0']] });
+    const body = JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ietf:params:jmap:submission', 'urn:ietf:params:jmap:contacts'], methodCalls: [[method, { accountId: account, ...args }, '0']] });
     return (await (await fetch(`${SERVER}/jmap/`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body })).json()).methodResponses[0][1];
   };
   const folders = (await call('Mailbox/get', {})).list;
   const folder = (role) => folders.find((each) => each.role === role).id;
   return {
+    /** Adds a contact and returns what deletes it. */
+    async addContact(name, address) {
+      const { list } = await call('AddressBook/get', {});
+      const { created, notCreated } = await call('ContactCard/set', { create: { c: { '@type': 'Card', version: '1.0', kind: 'individual', addressBookIds: { [list[0].id]: true }, name: { full: name }, emails: { e: { address } } } } });
+      expect(created?.c, JSON.stringify(notCreated)).toBeTruthy();
+      return () => call('ContactCard/set', { destroy: [created.c.id] });
+    },
     async addDraft(source) {
       const { blobId } = await (await fetch(`${SERVER}/jmap/upload/${account}/`, { method: 'POST', headers: { ...headers, 'Content-Type': 'message/rfc822' }, body: source })).json();
       const { created } = await call('Email/import', { emails: { draft: { blobId, mailboxIds: { [folder('drafts')]: true }, keywords: { $draft: true, $seen: true } } } });

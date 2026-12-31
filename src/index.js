@@ -16,10 +16,10 @@ export const slots = {
 
 export async function activate() {
   const t = api.i18n.t;
-  const action = (id, icon) => ({ id, label: t(`action.${id}`), icon, mailboxRoles: ['drafts'], static: true });
+  const action = (id, icon, role = 'drafts') => ({ id, label: t(`action.${id}`), icon, mailboxRoles: [role], static: true });
   const show = async () => {
     await api.ui.setPages(pages(t));
-    await api.ui.setActions('message-row-actions', [action('preview', 'eye'), action('edit', 'pencil')]);
+    await api.ui.setActions('message-row-actions', [action('preview', 'eye'), action('edit', 'pencil'), action('reuse', 'copy', 'sent')]);
     await api.ui.setActions('composer-toolbar-actions', [{ id: 'html', label: t('action.html'), icon: 'file-code' }]);
   };
   api.i18n.onLocaleChange(show);
