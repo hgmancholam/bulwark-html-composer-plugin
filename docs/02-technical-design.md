@@ -176,7 +176,7 @@ When saving changes, the new draft is created first and only then is the previou
 {
   "id": "html-composer",
   "name": "HTML Composer",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Giovanny Manchola",
   "type": "ui-extension",
   "tier": "privileged",
@@ -184,7 +184,7 @@ When saving changes, the new draft is created first and only then is the previou
   "minAppVersion": "1.26.3",
   "permissions": [
     "email:read", "email:blob-read", "email:send", "email:write",
-    "email:raw-send", "crypto:full", "identity:read", "ui:message-list", "ui:app-page", "ui:composer-toolbar",
+    "email:raw-send", "crypto:full", "identity:read", "contacts:read", "ui:message-list", "ui:app-page", "ui:composer-toolbar",
     "compose:open", "settings:read"
   ],
   "settingsSchema": {

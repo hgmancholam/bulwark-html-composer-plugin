@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - The confirmation before sending repeats what looks like a mistake: no subject, unreplaced variables, missing images, and links without an address.
 - **Use design as new** in Sent starts a new email from one already sent.
